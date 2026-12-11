@@ -31,3 +31,18 @@ Android 8.0+. Динамические цвета доступны с Android 12
 ## License
 
 MIT. Based on [scriptable-android](https://github.com/EdenleeGitHub/scriptable-android).
+
+> [!NOTE]
+> Unofficial Scriptable for Android.
+>
+> Неофициальный Scriptable для Android.
+
+> [!TIP]
+> System Monet colors require Android 12+.
+>
+> Системный Monet доступен на Android 12+.
+
+> [!IMPORTANT]
+> Partial compatibility with iOS APIs.
+>
+> Частичная совместимость с API iOS.
