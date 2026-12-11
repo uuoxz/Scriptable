@@ -1,0 +1,9 @@
+# Test status
+
+Build 25 source cleanup, December 2026.
+
+- Focused Node suite: 19 passing tests.
+- API inventory: 731 of 731 entries present; this is not full iOS behavioral compatibility.
+- Full Node suite rerun after cleanup: 107 passed, 56 failed. The environment lacks `@napi-rs/canvas`. The old demo suite additionally expects the original 20 examples rather than the expanded library and retains upstream expectations predating localization. These failures remain visible; the full suite is not a release gate that has passed.
+- Native Android compilation, signing and device checks were not performed for this cleanup.
+- The remaining legacy browser assets and tests are retained for runtime development; they are not native UI validation.

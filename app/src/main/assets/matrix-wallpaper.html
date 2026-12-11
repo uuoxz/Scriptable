@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style></head><body><canvas id="rain"></canvas><script>
+const canvas=document.getElementById('rain'),ctx=canvas.getContext('2d'),symbols='アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789';let drops=[],size=16;
+function resize(){canvas.width=innerWidth;canvas.height=innerHeight;drops=Array.from({length:Math.ceil(innerWidth/size)},()=>-Math.random()*innerHeight/size);ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);}
+resize();addEventListener('resize',resize);let last=0;
+function frame(t){requestAnimationFrame(frame);if(t-last<33)return;last=t;ctx.fillStyle='rgba(0,0,0,.085)';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.font=size+'px monospace';for(let i=0;i<drops.length;i++){const y=drops[i]*size;ctx.fillStyle=Math.random()<.05?'#c8ffd0':'#00ff41';ctx.fillText(symbols[Math.floor(Math.random()*symbols.length)],i*size,y);drops[i]++;if(y>canvas.height&&Math.random()<.04)drops[i]=0;}}
+requestAnimationFrame(frame);
+</script></body></html>
