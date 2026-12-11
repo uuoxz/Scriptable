@@ -1,21 +1,64 @@
+<div align="center">
+
 # Scriptable
 
-<img src="app/src/main/assets/brand/app-icon-v3.png" width="96" alt="Scriptable icon">
+![Material 3](https://img.shields.io/badge/Material_3-Expressive-D0BCFF?style=for-the-badge&logo=materialdesign&logoColor=black)
+![Compose](https://img.shields.io/badge/Jetpack-Compose-A8C7FA?style=for-the-badge&logo=jetpackcompose&logoColor=black)
+![Monet](https://img.shields.io/badge/Monet-Dynamic_Color-B7E4C7?style=for-the-badge)
+![Kotlin](https://img.shields.io/badge/Kotlin-BCB0FF?style=for-the-badge&logo=kotlin&logoColor=black)
 
-An independent JavaScript automation app for Android. This fork of [EdenleeGitHub/scriptable-android](https://github.com/EdenleeGitHub/scriptable-android) uses a native Kotlin/Jetpack Compose interface with Material 3 Expressive. It is not the official iOS Scriptable app.
+![Release](https://img.shields.io/github/v/release/uuoxz/Scriptable?style=flat-square&color=D0BCFF)
+![Downloads](https://img.shields.io/github/downloads/uuoxz/Scriptable/total?style=flat-square&color=A8C7FA)
+![License](https://img.shields.io/github/license/uuoxz/Scriptable?style=flat-square&color=B7E4C7)
+![Stars](https://img.shields.io/github/stars/uuoxz/Scriptable?style=flat-square&color=D0BCFF)
 
-**Version:** 0.2.25 · **Android:** 8.0+ · **License:** MIT
+[![Download](https://img.shields.io/badge/Download-APK-D0BCFF?style=for-the-badge&logo=android&logoColor=black)](https://github.com/uuoxz/Scriptable/releases/latest)
+[![Source](https://img.shields.io/badge/Source-Code-A8C7FA?style=for-the-badge&logo=github&logoColor=black)](https://github.com/uuoxz/Scriptable/releases/latest)
 
-## Features
+Android 8.0+ · Monet 12+ · MIT
 
-- JavaScript scripts, HTML pages, script editor and offline API reference.
-- HTTP requests, local files, Keychain and Android system integrations.
-- Home-screen widgets, including short frame-based animations.
-- WebView media, separate live wallpaper and overlay tools.
-- Material 3 Expressive, system dynamic colors (Android 12+), dark and AMOLED themes.
-- Internal file picker and user-authorized cloud folders through Android's Storage Access Framework.
+</div>
 
-Not every iOS API has an equivalent on Android. Home-screen widgets do not host arbitrary WebViews: animation quality and rate are limited by the launcher and Android bitmap memory budget. `FileManager.iCloud()` uses a selected Android folder, not Apple's iCloud service. See [compatibility](docs/compatibility.md) (upstream notes in Chinese).
+## English
+
+Unofficial open-source Scriptable for Android.
+JavaScript automation, custom widgets and HTML apps.
+
+- Native Jetpack Compose
+- Material 3 Expressive motion, shapes and icons
+- System Monet and AMOLED themes
+- JavaScript, HTML, CSS and WebView
+- Frame-based animated widgets
+- SVG, GIF and video
+- File manager and cloud folders
+
+## Русский
+
+Неофициальный Scriptable для Android.
+Автоматизация, пользовательские виджеты и HTML-приложения.
+
+- Нативный Jetpack Compose
+- Анимации, формы и иконки Material 3 Expressive
+- Системный Monet и AMOLED
+- JavaScript, HTML, CSS и WebView
+- Покадровые анимации виджетов
+- SVG, GIF и видео
+- Файловый менеджер и облачные папки
+
+> [!NOTE]
+> Partial iOS API compatibility. Widget animations depend on Android and launcher limits.
+>
+> Частичная совместимость с API iOS. Анимации виджетов ограничены возможностями Android. Облачные папки используют Android SAF, а не Apple iCloud.
+
+## Links
+
+[Releases](https://github.com/uuoxz/Scriptable/releases)
+· [Issues](https://github.com/uuoxz/Scriptable/issues)
+· [Changelog](CHANGELOG.md)
+· [License](LICENSE)
+
+<details>
+<summary>Build & Development</summary>
 
 ## Build
 
@@ -64,3 +107,5 @@ The focused suite covers the Compose runtime bridge, widget animation configurat
 ## Credits
 
 Based on EdenleeGitHub's MIT-licensed project, with examples from PascalBru/ios-scriptable. See [LICENSE](LICENSE), [third-party notices](THIRD_PARTY_NOTICES.md) and [contributing](CONTRIBUTING.md). Scriptable and Apple are not affiliated with this fork.
+
+</details>
