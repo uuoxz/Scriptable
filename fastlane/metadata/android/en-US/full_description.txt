@@ -1,0 +1,15 @@
+Scriptable is an independent open-source JavaScript automation app for Android.
+
+Features:
+- JavaScript editor and runtime
+- Home-screen widgets
+- Widget animations
+- Material 3 Expressive
+- Monet dynamic colors
+- AMOLED and dark themes
+- Live wallpapers
+- Offline API documentation
+
+Android 8.0+.
+Some iOS-specific APIs require adaptation.
+MIT License.
