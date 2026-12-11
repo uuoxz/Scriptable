@@ -1,141 +1,44 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" data-theme="dark">
 <head>
-<meta charset="UTF-8">
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Scriptable for Android — JavaScript Widgets & Automation</title>
-<meta name="description" content="An open-source Scriptable alternative for Android. Create JavaScript widgets and automate tasks with Material 3 Expressive and Monet.">
-<meta name="robots" content="index, follow">
-<meta name="author" content="uuoxz">
-<meta name="theme-color" content="#141218">
+<title>Scriptable for Android</title>
+<meta name="description" content="An independent open-source JavaScript scripting and home-screen widget app for Android with Material 3 Expressive and Monet.">
 <link rel="canonical" href="https://uuoxz.github.io/Scriptable/">
-<meta property="og:type" content="website">
+<link rel="icon" type="image/svg+xml" href="app-icon.svg">
+<meta name="theme-color" content="#141218">
 <meta property="og:title" content="Scriptable for Android">
-<meta property="og:description" content="JavaScript widgets, automation and Material 3 Expressive.">
+<meta property="og:description" content="JavaScript scripts and home-screen widgets for Android.">
+<meta property="og:type" content="website">
 <meta property="og:url" content="https://uuoxz.github.io/Scriptable/">
+<meta property="og:image" content="https://uuoxz.github.io/Scriptable/app-icon.png">
 <meta name="twitter:card" content="summary">
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "Scriptable for Android",
-  "alternateName": "uuoxz Scriptable",
-  "operatingSystem": "Android 8.0+",
-  "applicationCategory": "UtilitiesApplication",
-  "description": "Open-source JavaScript automation and home-screen widgets for Android.",
-  "url": "https://uuoxz.github.io/Scriptable/",
-  "downloadUrl": "https://github.com/uuoxz/Scriptable/releases",
-  "license": "https://opensource.org/license/mit",
-  "isAccessibleForFree": true,
-  "author": {
-    "@type": "Person",
-    "name": "uuoxz",
-    "url": "https://github.com/uuoxz"
-  },
-  "offers": {
-    "@type": "Offer",
-    "price": "0",
-    "priceCurrency": "USD"
-  }
-}
-</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Scriptable for Android","operatingSystem":"Android 8.0+","applicationCategory":"UtilitiesApplication","url":"https://uuoxz.github.io/Scriptable/","image":"https://uuoxz.github.io/Scriptable/app-icon.png","downloadUrl":"https://github.com/uuoxz/Scriptable/releases","license":"https://opensource.org/license/mit","isAccessibleForFree":true,"author":{"@type":"Person","name":"uuoxz","url":"https://github.com/uuoxz"}}</script>
+<script>try{document.documentElement.lang=localStorage.getItem('scriptable-lang')==='ru'?'ru':'en';document.documentElement.dataset.theme=localStorage.getItem('scriptable-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(e){}</script>
 <style>
-:root {
-  color-scheme: dark;
-  font-family: system-ui, sans-serif;
-  background: #141218;
-  color: #e6e1e5;
-}
-body {
-  max-width: 1000px;
-  margin: auto;
-  padding: 32px 20px;
-}
-header {
-  background: #292338;
-  padding: 40px 28px;
-  border-radius: 32px;
-}
-h1 {
-  font-size: clamp(38px, 7vw, 72px);
-  letter-spacing: -2px;
-  margin: 12px 0;
-}
-p, li { line-height: 1.7; }
-a { color: #d0bcff; }
-.button {
-  display: inline-block;
-  padding: 15px 24px;
-  background: #d0bcff;
-  color: #381e72;
-  border-radius: 30px;
-  text-decoration: none;
-  margin: 8px 4px 8px 0;
-  font-weight: 600;
-}
-section {
-  padding: 24px;
-  background: #211f26;
-  border-radius: 24px;
-  margin-top: 16px;
-}
-small { color: #cac4d0; }
+:root{color-scheme:dark;--bg:#141218;--surface:#211f27;--surface2:#2b2735;--text:#e9e3f0;--muted:#c5becd;--primary:#d0bcff;--on-primary:#38245e;--line:#494350;--ease:cubic-bezier(.2,.8,.2,1.1)}
+:root[data-theme=light]{color-scheme:light;--bg:#fcf9ff;--surface:#f0eaf5;--surface2:#e8dff2;--text:#211b28;--muted:#62596b;--primary:#6750a4;--on-primary:#fff;--line:#d7cddd}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:Roboto,system-ui,-apple-system,sans-serif;color:var(--text);background:var(--bg);transition:background .25s,color .25s}html[lang=en] [data-lang=ru],html[lang=ru] [data-lang=en]{display:none!important}a{color:inherit;text-decoration:none}button{font:inherit;color:inherit;cursor:pointer}button,a{-webkit-tap-highlight-color:transparent}a:focus-visible,button:focus-visible{outline:3px solid var(--primary);outline-offset:4px}header,main,footer{max-width:960px;margin:auto;padding-inline:24px}header{height:76px;display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line)}.brand{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:650;letter-spacing:-.035em}.brand img{width:36px;height:36px}.controls{margin-left:auto;display:flex;align-items:center;gap:8px}.languages{display:flex;padding:3px;border-radius:99px;background:var(--surface);border:1px solid var(--line)}.languages button{border:0;background:transparent;padding:8px 11px;font-size:12px;font-weight:650;border-radius:99px;transition:background .2s,color .2s}.languages [aria-pressed=true]{background:var(--primary);color:var(--on-primary)}.theme{display:grid;place-items:center;width:42px;height:42px;background:var(--surface);border:1px solid var(--line);border-radius:15px;transition:border-radius .25s var(--ease)}.theme:hover{border-radius:50%}.theme svg{width:20px;height:20px}.hero{display:grid;grid-template-columns:1fr auto;gap:40px;align-items:center;padding:66px 0 48px;animation:enter .5s ease-out}.hero-icon{width:clamp(140px,24vw,214px);height:auto;display:block;filter:drop-shadow(0 12px 24px #0002);transition:transform .35s var(--ease)}.hero-icon:hover{transform:scale(1.035)}h1,h2,p{margin:0}h1{font-size:clamp(42px,7vw,70px);letter-spacing:-.055em;line-height:1.04;font-weight:740}h2{font-size:26px;letter-spacing:-.035em;font-weight:650}.lead{font-size:18px;line-height:1.65;margin-top:18px;max-width:580px;color:var(--muted)}.meta{font-size:13px;color:var(--muted);margin-top:15px}.buttons{display:flex;gap:10px;flex-wrap:wrap;margin-top:25px}.btn{display:inline-flex;align-items:center;gap:10px;padding:14px 22px;min-height:50px;border-radius:17px;font-weight:650;font-size:14px;background:var(--surface);border:1px solid var(--line);transition:border-radius .3s var(--ease),transform .2s,background .2s}.btn svg{width:19px;height:19px;flex:none}.btn:hover{border-radius:28px;transform:translateY(-2px)}.btn:active{transform:scale(.97)}.primary{background:var(--primary);color:var(--on-primary);border-color:transparent}.section{padding:30px 0;border-top:1px solid var(--line)}.features{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px}.feature{padding:22px;background:var(--surface);border-radius:24px;transition:background .2s,border-radius .3s var(--ease)}.feature:hover{background:var(--surface2);border-radius:32px}.feature h3{margin:0 0 8px;font-size:17px;font-weight:650;letter-spacing:-.02em}.feature p,.section>p{color:var(--muted);font-size:15px;line-height:1.65}.section>p{margin-top:12px}.links{display:flex;gap:22px;flex-wrap:wrap;margin-top:16px}.links a,footer a,.section p a{color:var(--primary);text-decoration:underline;text-underline-offset:4px;font-size:14px}footer{padding-block:24px 36px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);line-height:1.8}@keyframes enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}@media(max-width:600px){header,main,footer{padding-inline:18px}header{height:68px}.brand{font-size:17px}.brand img{width:32px;height:32px}.hero{grid-template-columns:1fr;gap:20px;padding:32px 0}.hero-icon{grid-row:1;width:108px}.lead{font-size:16px}.features{grid-template-columns:1fr;gap:8px}.feature{padding:18px}.section{padding:24px 0}.btn{padding:13px 18px}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
-<header>
-<small>OPEN SOURCE · ANDROID · MIT</small>
-<h1>Scriptable for Android</h1>
-<p>JavaScript widgets and automation.
-Native Material 3 Expressive interface,
-Monet dynamic colors and AMOLED themes.</p>
-<a class="button" href="https://github.com/uuoxz/Scriptable/releases">Releases</a>
-<a class="button" href="https://github.com/uuoxz/Scriptable">GitHub</a>
-</header>
-
-<section>
-<h2>Features</h2>
-<ul>
-<li>JavaScript scripting and automation</li>
-<li>Programmable Android home-screen widgets</li>
-<li>Frame-based widget animations</li>
-<li>HTML and WebView tools</li>
-<li>Material 3 Expressive and Jetpack Compose</li>
-<li>Monet dynamic colors on Android 12+</li>
-<li>Dark and AMOLED themes</li>
-<li>Live wallpapers and script editor</li>
-<li>Offline API documentation</li>
-</ul>
-</section>
-
-<section>
-<h2>Frequently asked questions</h2>
-<h3>Is Scriptable available for Android?</h3>
-<p>This independent open-source Android project
-offers Scriptable-inspired JavaScript automation
-and programmable widgets.</p>
-
-<h3>Can I run Scriptable iOS scripts on Android?</h3>
-<p>Many compatible scripts can be used or adapted.
-Some iOS-specific APIs have limitations on Android.</p>
-
-<h3>Is this the official Scriptable app?</h3>
-<p>No. It is an independent Android fork of
-<a href="https://github.com/EdenleeGitHub/scriptable-android">scriptable-android</a>,
-not affiliated with the original iOS developer.</p>
-</section>
-
-<section lang="ru">
-<h2>Scriptable для Android</h2>
-<p>Приложение с открытым исходным кодом для создания
-JavaScript-виджетов и автоматизации Android.
-Material 3 Expressive, Monet, AMOLED,
-редактор скриптов и живые обои.</p>
-</section>
-
-<footer>
-<p>Developed by <a href="https://github.com/uuoxz">uuoxz</a>.
-MIT License.</p>
-</footer>
+<header><a class="brand" href="./"><img src="app-icon.svg" alt="" width="36" height="36">Scriptable</a><div class="controls"><div class="languages" role="group" aria-label="Language / Язык"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="ru" aria-pressed="false">RU</button></div><button class="theme" id="theme" type="button" aria-label="Toggle theme / Сменить тему"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20.6 14.1A9 9 0 0 1 9.9 3.4 9 9 0 1 0 20.6 14.1Z"/></svg></button></div></header>
+<main>
+<section class="hero"><div><h1>Scriptable</h1><p class="lead" data-lang="en">An independent Android app for running JavaScript scripts, creating home-screen widgets and automating tasks.</p><p class="lead" data-lang="ru">Независимое приложение для Android: запуск JavaScript-скриптов, создание виджетов рабочего стола и автоматизация задач.</p><p class="meta" data-lang="en">Android 8.0+ · Open source · MIT</p><p class="meta" data-lang="ru">Android 8.0+ · Открытый исходный код · MIT</p><div class="buttons"><a class="btn primary" href="https://github.com/uuoxz/Scriptable/releases"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></svg><span data-lang="en">Download APK</span><span data-lang="ru">Скачать APK</span></a><a class="btn" href="https://github.com/uuoxz/Scriptable"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.1.77-.24.77-.54v-2.1c-3.13.68-3.79-1.33-3.79-1.33-.51-1.3-1.25-1.64-1.25-1.64-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 .1.4 2.13 3.24 1.54.1-.74.4-1.24.71-1.53-2.5-.28-5.13-1.25-5.13-5.56 0-1.23.44-2.24 1.16-3.03-.12-.29-.5-1.43.11-2.98 0 0 .95-.3 3.08 1.16a10.7 10.7 0 0 1 5.61 0c2.14-1.46 3.08-1.16 3.08-1.16.62 1.55.23 2.69.11 2.98.72.79 1.16 1.8 1.16 3.03 0 4.32-2.63 5.27-5.14 5.55.4.35.76 1.03.76 2.08v2.52c0 .3.2.65.77.54A11.2 11.2 0 0 0 12 .8Z"/></svg>GitHub</a></div></div><img class="hero-icon" src="app-icon.svg" alt="Scriptable app icon" width="214" height="214"></section>
+<section class="section"><h2 data-lang="en">Features</h2><h2 data-lang="ru">Возможности</h2><div class="features">
+<article class="feature"><h3>JavaScript</h3><p data-lang="en">Script editor, HTML pages, HTTP requests, local files and an offline API reference.</p><p data-lang="ru">Редактор скриптов, HTML-страницы, HTTP-запросы, локальные файлы и офлайн-справочник API.</p></article>
+<article class="feature"><h3 data-lang="en">Widgets</h3><h3 data-lang="ru">Виджеты</h3><p data-lang="en">Home-screen widgets, short frame-based animations, live wallpapers and overlays.</p><p data-lang="ru">Виджеты рабочего стола, короткие покадровые анимации, живые обои и оверлеи.</p></article>
+<article class="feature"><h3>Material 3 Expressive</h3><p data-lang="en">Native Kotlin and Jetpack Compose interface, Monet on Android 12+, dark and AMOLED themes.</p><p data-lang="ru">Нативный интерфейс на Kotlin и Jetpack Compose, Monet на Android 12+, тёмная и AMOLED-темы.</p></article>
+<article class="feature"><h3 data-lang="en">Android integration</h3><h3 data-lang="ru">Интеграция с Android</h3><p data-lang="en">Android system APIs, Keychain and access to user-selected folders.</p><p data-lang="ru">Системные API Android, Keychain и доступ к папкам, выбранным пользователем.</p></article>
+</div></section>
+<section class="section"><h2 data-lang="en">Scriptable compatibility</h2><h2 data-lang="ru">Совместимость со Scriptable</h2><p data-lang="en">Not all iOS APIs have an Android equivalent. Some scripts require changes. Widget animations depend on the launcher, and FileManager.iCloud() uses an Android folder rather than Apple iCloud.</p><p data-lang="ru">Не у всех API iOS есть аналоги на Android. Некоторые скрипты требуют адаптации. Анимации виджетов зависят от лаунчера, а FileManager.iCloud() использует папку Android вместо Apple iCloud.</p><div class="links"><a href="https://github.com/uuoxz/Scriptable/tree/main/docs" data-lang="en">Documentation</a><a href="https://github.com/uuoxz/Scriptable/tree/main/docs" data-lang="ru">Документация</a><a href="https://github.com/uuoxz/Scriptable/issues" data-lang="en">Report an issue</a><a href="https://github.com/uuoxz/Scriptable/issues" data-lang="ru">Сообщить об ошибке</a></div></section>
+</main>
+<footer><div><a href="https://github.com/uuoxz">uuoxz</a> · <a href="https://github.com/uuoxz/Scriptable/blob/main/LICENSE">MIT License</a></div><div data-lang="en">Based on <a href="https://github.com/EdenleeGitHub/scriptable-android">scriptable-android</a>. Not affiliated with the original iOS app.</div><div data-lang="ru">На основе <a href="https://github.com/EdenleeGitHub/scriptable-android">scriptable-android</a>. Не связано с разработчиком оригинального приложения для iOS.</div></footer>
+<script>
+const root=document.documentElement;
+function sync(){document.querySelectorAll('[data-set-lang]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.setLang===root.lang)));document.title=root.lang==='ru'?'Scriptable для Android':'Scriptable for Android';document.querySelector('meta[name=theme-color]').content=root.dataset.theme==='light'?'#fcf9ff':'#141218';document.querySelector('#theme').setAttribute('aria-pressed',String(root.dataset.theme==='dark'))}
+for(const b of document.querySelectorAll('[data-set-lang]'))b.onclick=()=>{root.lang=b.dataset.setLang;try{localStorage.setItem('scriptable-lang',root.lang)}catch(e){}sync()};document.querySelector('#theme').onclick=()=>{root.dataset.theme=root.dataset.theme==='light'?'dark':'light';try{localStorage.setItem('scriptable-theme',root.dataset.theme)}catch(e){}sync()};sync();
+</script>
 </body>
 </html>
