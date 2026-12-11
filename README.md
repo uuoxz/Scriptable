@@ -1,5 +1,4 @@
-# Scriptable
-
+# Scriptable for Android
 ![Material 3](https://img.shields.io/badge/Material_3-Expressive-D0BCFF?style=flat-square&logo=materialdesign&logoColor=black)
 ![Compose](https://img.shields.io/badge/Jetpack-Compose-A8C7FA?style=flat-square&logo=jetpackcompose)
 ![Kotlin](https://img.shields.io/badge/Kotlin-BCB0FF?style=flat-square&logo=kotlin)
@@ -222,3 +221,8 @@ Based on:
 ## License
 
 [MIT License](LICENSE) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+
+
+## Website
+
+[Scriptable for Android](https://uuoxz.github.io/Scriptable/)
