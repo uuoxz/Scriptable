@@ -46,3 +46,44 @@ MIT. Based on [scriptable-android](https://github.com/EdenleeGitHub/scriptable-a
 > Partial compatibility with iOS APIs.
 >
 > Частичная совместимость с API iOS.
+
+<details>
+<summary><b>Features / Возможности</b></summary>
+
+- Material 3 Expressive
+- Jetpack Compose
+- Monet & AMOLED
+- JavaScript & HTML
+- Animated widgets
+- WebView & media
+- File manager & cloud folders
+
+</details>
+
+<details>
+<summary><b>Installation / Установка</b></summary>
+
+Download the APK from Releases and install it.
+
+Скачайте APK из раздела Releases и установите.
+
+</details>
+
+<details>
+<summary><b>Compatibility / Совместимость</b></summary>
+
+- Android 8.0+
+- Monet: Android 12+
+- No root required
+- Partial iOS API compatibility
+
+</details>
+
+<details>
+<summary><b>Build from source / Сборка</b></summary>
+
+```bash
+./gradlew assembleDebug
+```
+
+</details>
