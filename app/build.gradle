@@ -16,8 +16,8 @@ android {
         applicationId 'dev.scriptable.android'
         minSdk 26
         targetSdk 35
-        versionCode 29
-        versionName '0.2.29'
+        versionCode 30
+        versionName '0.2.30'
     }
     buildFeatures { compose true }
     kotlinOptions { jvmTarget = "17" }

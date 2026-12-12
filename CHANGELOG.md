@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.30
+
+- Correct the malformed upper-left corner of the terminal icon in Android launcher, adaptive and themed icons, in-app artwork, and website SVG/PNG assets.
+- Preserve the existing icon palette and layout.
+
 ## 0.2.29
 
 - Animate widget previews in-app using the same frame renderer as the launcher.
