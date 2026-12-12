@@ -19,6 +19,7 @@ final class WallpaperScenes {
     private float time, touchX=.5f,touchY=.5f, impulse,offset=.5f;
     private int color=0xff80cbc4,background=0xff071018;
     private int count=100;private float speed=1;
+    void seed(long seed){random.setSeed(seed);}
     void configure(int color,int bg,int count,float speed){this.color=color;this.background=bg;this.count=Math.max(10,Math.min(180,count));this.speed=Math.max(.25f,Math.min(3,speed));time=0;impulse=0;for(int i=0;i<x.length;i++){x[i]=random.nextFloat();y[i]=random.nextFloat();z[i]=.2f+.8f*random.nextFloat();}}
     void touch(float x,float y){touchX=x;touchY=y;impulse=1;}
     void offset(float value){offset=Math.max(0,Math.min(1,value));}

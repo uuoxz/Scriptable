@@ -1,5 +1,7 @@
 # Test status
 
+Build 29: 31 focused Node tests passed; 731/731 API entries; 598,798 pure Java model assertions; Kotlin and Java parser checks passed. Full Node suite remains 117 passed / 56 failed. Native compilation and device playback not verified. See [preview-testing.md](preview-testing.md).
+
 Build 26 frame transport update:
 
 - Focused Node suite: 22 passing tests (12 HomeWidget tests). Large frame transport is tested with synthetic base64 and a mocked native compaction endpoint.

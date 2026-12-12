@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.29
+
+- Animate widget previews in-app using the same frame renderer as the launcher.
+- Add preview pause/restart, size selection and target resolution/FPS information.
+- Add local MP4/video, GIF/image, offline HTML/SVG preview and animated QuickLook images (Android 9+).
+- Fix the hardcoded app version and collapse the console while the keyboard is open.
+- Add Material 3 Expressive spring motion to cards, navigation icons, console and run controls.
+- Cancel preview rendering on dismissal/background; retain launcher memory and IPC safeguards.
+
 ## 0.2.28
 
 - Fix Matrix Rain loop timing, custom colors and alpha. Add RGB palettes, rainbow and background gradients.

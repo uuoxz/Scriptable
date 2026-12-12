@@ -19,14 +19,9 @@ import org.json.JSONObject;
 /** Frames are sent once in a normal AppWidget update; the launcher's ViewFlipper loops locally. */
 final class HomeWidgetAnimation {
     static RemoteViews build(Context context,JSONObject spec,int width,int height,PendingIntent tap, boolean alternate, JSONObject diagnostics) throws Exception {
-        String mode=spec.getString("mode");
-        JSONArray images=spec.optJSONArray("images");
-        int count=spec.optInt("frames",24); double requested=spec.optDouble("fps",10);
-        if(!spec.optBoolean("loop",true))throw new IllegalArgumentException("One-shot playback is not supported by standard Android widgets");
-        if(count<2)throw new IllegalArgumentException("Invalid frame count or FPS");
-        if(mode.equals("frames")){
-            if(images==null||images.length()!=count)throw new IllegalArgumentException("Missing frames");
-        }else if(!WallpaperScenes.valid(mode)||mode.equals("clock"))throw new IllegalArgumentException("Unknown animation");
+        FrameRenderer renderer=new FrameRenderer(spec);
+        String mode=renderer.mode;
+        int count=renderer.requestedCount;double requested=renderer.requestedFps;
         android.util.DisplayMetrics dm=context.getResources().getDisplayMetrics();
         // Use a conservative one-screen bitmap budget, below Android's 1.5-screen cap.
         long screenBudget=Math.max(8L,(long)dm.widthPixels*dm.heightPixels*4);
@@ -35,21 +30,12 @@ final class HomeWidgetAnimation {
         long budget=Math.min(screenBudget,freeHeap/4);
         if(budget<8)throw new IllegalStateException("Insufficient Android heap for widget frames");
         boolean matrix=mode.equals("matrix");
-        double speed=spec.optDouble("speed",1);
+        double speed=renderer.speed;
         int requestedCount=count;
         int desired=HomeAnimationModel.desiredFrames(count,speed,matrix||mode.equals("frames"));
         if(mode.equals("frames"))desired=Math.min(requestedCount,desired);
         count=HomeAnimationModel.renderFrameCount(desired,budget);
-        String format=spec.optString("format","auto"),fit=spec.optString("fit","cover");
-        if(!format.equals("auto")&&!format.equals("rgb565")&&!format.equals("argb8888"))throw new IllegalArgumentException("Invalid format");
-        if(!fit.equals("cover")&&!fit.equals("contain")&&!fit.equals("stretch"))throw new IllegalArgumentException("Invalid fit");
-        int color=Color.parseColor(spec.optString("color","#00FF41")),background=Color.parseColor(spec.optString("background","#000000"));
-        int[] palette=colors(spec.optJSONArray("palette")),gradient=colors(spec.optJSONArray("backgroundGradient"));
-        boolean rainbow=spec.optBoolean("rainbow",false);
-        if(!matrix&&(palette!=null||rainbow)||(!matrix&&!mode.equals("frames")&&gradient!=null))throw new IllegalArgumentException("Unsupported palette or gradient for this effect");
-        boolean alpha=Color.alpha(color)<255||Color.alpha(background)<255||hasAlpha(palette)||hasAlpha(gradient);
-        int bpp=(format.equals("rgb565")||(matrix&&format.equals("auto")&&!alpha))?2:4;
-        int side=HomeAnimationModel.qualitySide(spec.optString("quality","auto"));
+        int bpp=renderer.bpp,side=renderer.side;
         double hz=displayInfo(context).optDouble("refreshRate",60);
         int interval=HomeAnimationModel.interval(requested,hz);
         interval=HomeAnimationModel.playbackInterval(interval,requestedCount,count,(matrix||mode.equals("frames"))?speed:1,hz);
@@ -60,22 +46,12 @@ final class HomeWidgetAnimation {
             .put("bitmapBytes",((w*(long)bpp+3)/4*4)*h*count).put("budgetBytes",budget)
             .put("downscaled",w<Math.round(width*dm.density)||h<Math.round(height*dm.density)||count<desired).put("launcherMeasured",false);
         android.util.Log.i("ScriptableWidget", "Animation plan: "+w+"x"+h+", "+count+" frames, interval="+interval+"ms, requested="+requested+", quality="+side);
-        int density=spec.optInt("density",100);if(density<1)throw new IllegalArgumentException("Density must be positive");
         RemoteViews root=new RemoteViews(context.getPackageName(),alternate?R.layout.widget_animated_alt:R.layout.widget_animated);
         root.removeAllViews(R.id.widget_flipper);
         root.setInt(R.id.widget_flipper,"setFlipInterval",interval);
         root.setOnClickPendingIntent(R.id.animated_widget_root,tap);
-        WallpaperScenes scenes=new WallpaperScenes();scenes.configure(color,background,density,(float)Math.min(Float.MAX_VALUE,speed));
-        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG|Paint.SUBPIXEL_TEXT_FLAG|Paint.DITHER_FLAG);
         for(int i=0;i<count;i++){
-            Bitmap bitmap=Bitmap.createBitmap(w,h,bpp==2?Bitmap.Config.RGB_565:Bitmap.Config.ARGB_8888);
-            Canvas canvas=new Canvas(bitmap);
-            drawBackground(canvas,background,gradient,w,h);
-            if(mode.equals("frames")){
-                Bitmap decoded=decode(images.getString((int)((long)i*requestedCount/count)),w,h,fit);
-                try {paint.setAlpha(255);drawFrame(canvas,decoded,paint,w,h,fit);} finally {decoded.recycle();}
-            }else if(mode.equals("matrix"))matrix(canvas,paint,w,h,color,density,i,count,palette,rainbow);
-            else scenes.draw(canvas,mode,w,h,interval/1000f);
+            Bitmap bitmap=renderer.render(w,h,i,count,interval);
             RemoteViews frame=new RemoteViews(context.getPackageName(),R.layout.widget_animation_frame);
             frame.setImageViewBitmap(R.id.widget_animation_image,bitmap);
             frame.setOnClickPendingIntent(R.id.widget_animation_image,tap);
@@ -83,6 +59,49 @@ final class HomeWidgetAnimation {
         }
         root.setDisplayedChild(R.id.widget_flipper,0);
         return root;
+    }
+    /** Shared by launcher and local preview; owns only one scene, never a frame array. */
+    static final class FrameRenderer {
+        final String mode,fit;
+        final int requestedCount,color,background,density,bpp,side;
+        final int[] palette,gradient;
+        final boolean rainbow;
+        final double speed,requestedFps;
+        final JSONArray images;
+        final WallpaperScenes scenes=new WallpaperScenes();
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG|Paint.SUBPIXEL_TEXT_FLAG|Paint.DITHER_FLAG);
+        FrameRenderer(JSONObject spec) throws Exception {
+            mode=spec.getString("mode"); images=spec.optJSONArray("images"); requestedCount=spec.optInt("frames",24);
+            requestedFps=spec.optDouble("fps",10);speed=spec.optDouble("speed",1);
+            if(requestedCount<2||!Double.isFinite(speed)||speed<=0)throw new IllegalArgumentException("Invalid frame count or speed");
+            if(!spec.optBoolean("loop",true))throw new IllegalArgumentException("One-shot playback is not supported by standard Android widgets");
+            if(mode.equals("frames")){if(images==null||images.length()!=requestedCount)throw new IllegalArgumentException("Missing frames");}
+            else if(!WallpaperScenes.valid(mode)||mode.equals("clock"))throw new IllegalArgumentException("Unknown animation");
+            fit=spec.optString("fit","cover");String format=spec.optString("format","auto");
+            if(!fit.equals("cover")&&!fit.equals("contain")&&!fit.equals("stretch"))throw new IllegalArgumentException("Invalid fit");
+            if(!format.equals("auto")&&!format.equals("rgb565")&&!format.equals("argb8888"))throw new IllegalArgumentException("Invalid format");
+            color=Color.parseColor(spec.optString("color","#00FF41"));background=Color.parseColor(spec.optString("background","#000000"));
+            palette=colors(spec.optJSONArray("palette"));gradient=colors(spec.optJSONArray("backgroundGradient"));rainbow=spec.optBoolean("rainbow",false);
+            if(!mode.equals("matrix")&&(palette!=null||rainbow)||(!mode.equals("matrix")&&!mode.equals("frames")&&gradient!=null))throw new IllegalArgumentException("Unsupported palette or gradient for this effect");
+            boolean alpha=Color.alpha(color)<255||Color.alpha(background)<255||hasAlpha(palette)||hasAlpha(gradient);
+            bpp=(format.equals("rgb565")||(mode.equals("matrix")&&format.equals("auto")&&!alpha))?2:4;
+            side=HomeAnimationModel.qualitySide(spec.optString("quality","auto"));density=spec.optInt("density",100);
+            if(density<1)throw new IllegalArgumentException("Density must be positive");
+            reset();
+        }
+        void reset(){scenes.seed(0x534352495054L);scenes.configure(color,background,density,(float)Math.min(Float.MAX_VALUE,speed));}
+        Bitmap render(int w,int h,int index,int count,int interval) throws Exception {
+            Bitmap bitmap=Bitmap.createBitmap(w,h,bpp==2?Bitmap.Config.RGB_565:Bitmap.Config.ARGB_8888);
+            try {
+                Canvas canvas=new Canvas(bitmap);drawBackground(canvas,background,gradient,w,h);
+                if(mode.equals("frames")){
+                    Bitmap decoded=decode(images.getString((int)((long)index*requestedCount/count)),w,h,fit);
+                    try{paint.setAlpha(255);drawFrame(canvas,decoded,paint,w,h,fit);}finally{decoded.recycle();}
+                }else if(mode.equals("matrix"))matrix(canvas,paint,w,h,color,density,index,count,palette,rainbow);
+                else {if(index==0)reset();scenes.draw(canvas,mode,w,h,interval/1000f);}
+                return bitmap;
+            }catch(Exception|OutOfMemoryError e){bitmap.recycle();throw e;}
+        }
     }
     static JSONObject displayInfo(Context context) throws Exception {
         android.hardware.display.DisplayManager dm=(android.hardware.display.DisplayManager)context.getSystemService(Context.DISPLAY_SERVICE);
