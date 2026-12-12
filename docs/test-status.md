@@ -1,5 +1,14 @@
 # Test status
 
+Build 26 frame transport update:
+
+- Focused Node suite: 22 passing tests (12 HomeWidget tests). Large frame transport is tested with synthetic base64 and a mocked native compaction endpoint.
+- API inventory: 731/731.
+- Actual MP4 conversion and generated JavaScript syntax checked.
+- Native Android compilation and launcher checks have not been performed for this update.
+
+Previous baseline:
+
 Build 25 source cleanup, December 2026.
 
 - Focused Node suite: 19 passing tests.

@@ -15,14 +15,14 @@ final class HeadlessWidgetRunner {
     private final Context context;private final JSONObject config;private final Consumer<String> done;
     private final Handler main=new Handler(Looper.getMainLooper());private final ExecutorService io=Executors.newFixedThreadPool(2);
     private final Set<String> pending=ConcurrentHashMap.newKeySet();private final Map<HttpURLConnection,String> connections=new ConcurrentHashMap<>();
-    private ScriptRepository repository;private AndroidServices services;private WebView web;private String token;private boolean ended;
+    private ScriptRepository repository;private AndroidServices services;private WebView web;private String token;private volatile boolean ended;
     HeadlessWidgetRunner(Context c,JSONObject cfg,Consumer<String> callback){context=c;config=cfg;done=callback;}
     void start(){main.post(()->{try{
         repository=new ScriptRepository(context);JSONObject script=repository.find(config.getString("scriptId"));web=new WebView(context);token=NativeResources.register(context);
         services=new AndroidServices(context,new AndroidServices.Callback(){public void resolve(String id,Object value){reply(id,true,value);}public void reject(String id,Exception e){reply(id,false,e.getMessage());}});
         web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);web.addJavascriptInterface(new Bridge(),"Android");
         web.setWebViewClient(new WebViewClient(){@Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){return NativeResources.response(r.getUrl());}@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return !NativeResources.isLocal(r.getUrl());}@Override public void onPageFinished(WebView v,String url){if(!url.endsWith("/headless.html"))return;web.evaluateJavascript("window.__runWidget("+script+","+JSONObject.quote(config.optString("parameter",""))+","+JSONObject.quote(config.optString("family","medium"))+","+config.optInt("widgetId")+")",null);}});
-        web.onResume();web.loadUrl(NativeResources.ORIGIN+"/assets/headless.html");main.postDelayed(()->finish("Фоновый скрипт остановлен по лимиту 90 секунд"),90000);
+        web.onResume();web.loadUrl(NativeResources.ORIGIN+"/assets/headless.html");long timeout=repository.settings().optLong("widgetExecutionTimeoutMs",0);if(timeout>0)main.postDelayed(()->finish("Фоновый скрипт остановлен по заданному лимиту"),timeout);
     }catch(Exception e){finish(e.getMessage());}});}
     private JSONObject bootstrap()throws Exception{
         android.util.DisplayMetrics m=context.getResources().getDisplayMetrics();android.os.BatteryManager battery=(android.os.BatteryManager)context.getSystemService(Context.BATTERY_SERVICE);int level=battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
@@ -35,7 +35,8 @@ final class HeadlessWidgetRunner {
         @JavascriptInterface public void call(String raw){String id=null;try{JSONObject p=new JSONObject(raw);id=p.getString("id");final String requestId=id,action=p.getString("action");JSONObject input=p.optJSONObject("payload");final JSONObject data=input==null?new JSONObject():input;if(ended)return;pending.add(id);
             if(services.handles(action)){main.post(()->{if(!ended)services.call(requestId,action,data);});return;}
             io.execute(()->{try{if(ended||!pending.contains(requestId))return;Object result;
-                if(action.equals("request")){data.put("timeoutInterval",Math.min(45,data.optDouble("timeoutInterval",45)));result=HttpTransport.request(requestId,data,connections,()->!ended&&pending.contains(requestId));}
+                if(action.equals("request")){result=HttpTransport.request(requestId,data,connections,()->!ended&&pending.contains(requestId));}
+                else if(action.equals("widget.status"))result=ScriptWidgetProvider.animationStatus(context);
                 else if(action.equals("widget.save")){data.put("targetWidgetId",config.getInt("widgetId"));data.put("scriptId",config.getString("scriptId"));data.put("parameter",config.optString("parameter",""));data.put("family",config.optString("family","medium"));result=ScriptWidgetProvider.save(context,data);}
                 else if(action.equals("file.op")){result=NativeCloudFolder.fileOperation(context,repository,data);}
                 else if(action.equals("file.metadata"))result=repository.metadataOperation(data);

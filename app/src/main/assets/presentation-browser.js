@@ -53,7 +53,7 @@
       try { const response=await timeout(fetch(url),15000,'Истекло время запроса страницы'); if(!response.ok)throw new Error('HTTP '+response.status);html=await response.text();payload={...payload,baseURL:response.url||url.href}; }
       catch { view.injected=false;view.frame.removeAttribute('srcdoc');view.frame.src=url.href;return waitLoad(view); }
     }
-    if(typeof html!=='string' || html.length>4*1024*1024)throw new Error('Некорректный HTML или размер больше 4 МБ');
+    if(typeof html!=='string')throw new Error('Некорректный HTML');
     const base=payload.baseURL?`<base href="${String(payload.baseURL).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}">`:'';
     view.injected=true;view.frame.removeAttribute('src'); const operation=waitLoad(view);view.frame.srcdoc=injection(view)+base+html;return operation;
   }

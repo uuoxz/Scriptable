@@ -57,7 +57,7 @@ apk="app/build/outputs/apk/$mode/app-$mode.apk"
 [[ -s "$apk" ]] || { echo 'Expected APK not found.' >&2; exit 1; }
 outdir="${OUTPUT_DIR:-$PWD/dist}"
 mkdir -p "$outdir"
-out="$outdir/Scriptable-0.2.25-$mode.apk"
+out="$outdir/Scriptable-0.2.28-$mode.apk"
 cp "$apk" "$out"
 if command -v apksigner >/dev/null; then apksigner verify --print-certs "$out"; fi
 sha256sum "$out"

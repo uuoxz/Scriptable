@@ -26,7 +26,7 @@ public final class NativeSymbols {
     private static String read(Context context, String asset) throws Exception {
         try (InputStream input = context.getAssets().open(asset); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192]; int count;
-            while ((count = input.read(buffer)) >= 0) { output.write(buffer, 0, count); if (output.size() > 1024 * 1024) throw new Exception("Symbol metadata exceeds 1 MiB"); }
+            while ((count = input.read(buffer)) >= 0) { output.write(buffer, 0, count); }
             return output.toString(StandardCharsets.UTF_8.name());
         }
     }
@@ -74,7 +74,6 @@ public final class NativeSymbols {
             else if (square) canvas.drawRoundRect(new RectF(inset, inset, size - inset, size - inset), size * .14f, size * .14f, paint);
             if (!badge.isEmpty() && !badge.equals("null")) badge(canvas, paint, badge, size);
             ByteArrayOutputStream output = new ByteArrayOutputStream(); bitmap.compress(Bitmap.CompressFormat.PNG, 100, output);
-            if (output.size() > 8 * 1024 * 1024) throw new Exception("Rendered icon exceeds 8 MiB");
             return new JSONObject().put("base64", Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)).put("mimeType", "image/png").put("width", size).put("height", size);
         } finally { bitmap.recycle(); }
     }

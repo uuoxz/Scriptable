@@ -99,7 +99,7 @@ public final class StudioWallpaperService extends WallpaperService {
             new Thread(()->{
                 Movie decoded=null;
                 try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
-                    if(in!=null){byte[] bytes=ScriptRepository.readStream(in,16*1024*1024);
+                    if(in!=null){byte[] bytes=ScriptRepository.readStream(in,0);
                         if(bytes.length>=10&&bytes[0]=='G'&&bytes[1]=='I'&&bytes[2]=='F'){
                             int w=(bytes[6]&255)|((bytes[7]&255)<<8),h=(bytes[8]&255)|((bytes[9]&255)<<8);
                             if(w>0&&h>0&&(long)w*h<=8_000_000)decoded=Movie.decodeByteArray(bytes,0,bytes.length);

@@ -23,7 +23,7 @@ final class LiveWallpaperStudio {
             case "matrix": edit.putString("html","").putString("video","");break;
             case "html":
                 String html=data.getString("html");
-                if(html.trim().isEmpty()||html.getBytes(StandardCharsets.UTF_8).length>1024*1024)throw new Exception("HTML: 1 МБ максимум / maximum");
+                if(html.trim().isEmpty())throw new Exception("HTML must not be empty");
                 edit.putString("html",html).putString("video","").putBoolean("network",data.optBoolean("network",false));break;
             case "gif":
             case "video":

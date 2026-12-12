@@ -82,7 +82,7 @@ final class WidgetRenderer {
     static Bitmap decodeImage(String value) {
         try {
             if (value == null || !value.startsWith("data:image/")) return null;
-            int comma = value.indexOf(','); if (comma < 0 || value.length() > 6 * 1024 * 1024) return null;
+            int comma = value.indexOf(','); if (comma < 0) return null;
             byte[] bytes = Base64.decode(value.substring(comma + 1), Base64.DEFAULT);
             BitmapFactory.Options options = new BitmapFactory.Options(); options.inJustDecodeBounds = true;
             BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);

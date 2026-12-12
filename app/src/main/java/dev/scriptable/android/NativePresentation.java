@@ -192,7 +192,7 @@ final class NativePresentation {
         if (!path.matches("/(documents|cache|temporary|library)(/.*)?")) throw new Exception("WebView files must be in private Scriptable storage");
         File root = new File(activity.getFilesDir(), "script-files").getCanonicalFile();
         File file = new File(root, path.substring(1)).getCanonicalFile();
-        if (!file.getPath().startsWith(root.getPath() + File.separator) || !file.isFile() || file.length() > ScriptRepository.MAX_BYTES) throw new Exception("Invalid or missing private file");
+        if (!file.getPath().startsWith(root.getPath() + File.separator) || !file.isFile()) throw new Exception("Invalid or missing private file");
         return file;
     }
     private void load(String id, JSONObject payload) throws Exception {
@@ -215,7 +215,7 @@ final class NativePresentation {
                 String base = payload.optString("baseURL", "");
                 if (!base.isEmpty() && !"null".equals(base)) httpURL(base);
                 String html = payload.getString("html");
-                if (html.length() > ScriptRepository.MAX_BYTES) throw new Exception("HTML exceeds 16 MB");
+
                 state.web.loadDataWithBaseURL(base.isEmpty() || "null".equals(base) ? "https://scriptable-page.invalid/" : base, html, "text/html", "UTF-8", null); break;
             }
             case "file": {
@@ -226,7 +226,7 @@ final class NativePresentation {
             case "media": {
                 String path = payload.getString("path"); privateFile(path);
                 String html = payload.getString("html");
-                if (html.length() > ScriptRepository.MAX_BYTES) throw new Exception("HTML exceeds 16 MB");
+
                 state.mediaPath = path; state.privateFiles = true;
                 state.web.loadDataWithBaseURL("https://scriptable-files.invalid/", html, "text/html", "UTF-8", null); break;
             }
@@ -245,7 +245,7 @@ final class NativePresentation {
 
     private void evaluate(String id, JSONObject payload) throws Exception {
         BrowserState state = browser(payload); String code = payload.getString("javaScript");
-        if (code.length() > ScriptRepository.MAX_SCRIPT_BYTES) throw new Exception("Evaluation exceeds 1 MB");
+
         if (state.evaluatingId != null) throw new Exception("Wait for the previous JavaScript evaluation to finish");
         state.evaluatingId = id;
         String slot = "__scriptable_completion_" + UUID.randomUUID().toString().replace("-", "");

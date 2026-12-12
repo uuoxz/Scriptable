@@ -12,7 +12,7 @@
     return result;
   }
   function present(payload){if(!self.config.runsInApp||self.config.runsInWidget)throw new Error('Wallpaper preview requires foreground Scriptable');return R.host('wallpaper.preview',payload);}
-  function checkHTML(html){if(typeof html!=='string'||!html.trim()||new TextEncoder().encode(html).length>1048576)throw new TypeError('HTML must be nonempty and at most 1 MiB');return html;}
+  function checkHTML(html){if(typeof html!=='string'||!html.trim())throw new TypeError('HTML must be nonempty');return html;}
   const tracked=fn=>(...args)=>R.observe(Promise.resolve().then(()=>fn(...args)));
   self.LiveWallpaper=Object.freeze({
     presets:()=>presets.slice(),

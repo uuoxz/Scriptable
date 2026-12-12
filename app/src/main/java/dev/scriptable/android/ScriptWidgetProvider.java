@@ -28,11 +28,11 @@ public final class ScriptWidgetProvider extends AppWidgetProvider {
     private static SharedPreferences store(Context context) { return context.getSharedPreferences(STORE, Context.MODE_PRIVATE); }
     private static File treeFile(Context context, String name) throws Exception { File root = new File(context.getFilesDir(), "widgets"); if (!root.isDirectory() && !root.mkdirs()) throw new Exception("Cannot open widget storage"); return new File(root, name + ".json"); }
     private static void writeTree(Context context, String name, JSONObject tree) throws Exception {
-        byte[] bytes = tree.toString().getBytes(StandardCharsets.UTF_8); if (bytes.length > ScriptRepository.MAX_BYTES) throw new Exception("Widget snapshot exceeds 16 MB");
+        byte[] bytes = tree.toString().getBytes(StandardCharsets.UTF_8);
         File target = treeFile(context, name), temporary = new File(target.getParentFile(), name + ".tmp"); Files.write(temporary.toPath(), bytes); Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
     private static JSONObject readTree(Context context, String name) {
-        try { File file = treeFile(context, name); if (file.isFile() && file.length() <= ScriptRepository.MAX_BYTES) return new JSONObject(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)); } catch (Exception ignored) { }
+        try { File file = treeFile(context, name); if (file.isFile()) return new JSONObject(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)); } catch (Exception ignored) { }
         return new JSONObject();
     }
     static synchronized Object save(Context context, JSONObject payload) throws Exception {
@@ -61,9 +61,9 @@ public final class ScriptWidgetProvider extends AppWidgetProvider {
     static synchronized void configure(Context context, int widgetId, String scriptId, String parameter, String family) throws Exception {
         validateScript(scriptId); if (widgetId <= 0) throw new Exception("Invalid widget instance");
         if (!family.matches("small|medium|large|extraLarge|accessoryCircular|accessoryRectangular|accessoryInline")) throw new Exception("Invalid widget family");
-        if (parameter == null) parameter = ""; if (parameter.length() > 4096) throw new Exception("Widget parameters may contain at most 4096 characters");
+        if (parameter == null) parameter = ""; 
         if (!store(context).edit().putString("script." + widgetId, scriptId).putString("parameter." + widgetId, parameter).putString("family." + widgetId, family).commit()) throw new Exception("Widget association could not be saved");
-        JSONObject tree = readTree(context, "script-" + scriptId); if (tree.length() > 0) writeTree(context, "instance-" + widgetId, tree);
+        JSONObject tree = readTree(context, "script-" + scriptId); if (tree.length() > 0) writeTree(context, "instance-" + widgetId, tree); else Files.deleteIfExists(treeFile(context, "instance-" + widgetId).toPath());
         update(context, AppWidgetManager.getInstance(context), widgetId); WidgetRefreshJob.schedule(context); WidgetRefreshJob.request(context, new int[]{widgetId});
     }
     static synchronized void updateInstance(Context context, int widgetId, JSONObject tree) throws Exception {
@@ -76,7 +76,16 @@ public final class ScriptWidgetProvider extends AppWidgetProvider {
         JSONArray result = new JSONArray(); AppWidgetManager manager = AppWidgetManager.getInstance(context);
         for (int id : manager.getAppWidgetIds(new ComponentName(context, ScriptWidgetProvider.class))) {
             String scriptId = store(context).getString("script." + id, ""); if (scriptId.isEmpty()) continue;
-            result.put(new JSONObject().put("widgetId", id).put("scriptId", scriptId).put("parameter", store(context).getString("parameter." + id, "")).put("family", store(context).getString("family." + id, "medium")).put("refreshAfterDate", store(context).getLong("refreshAfter." + id, 0)).put("updatedAt", store(context).getLong("updated." + id, 0)));
+            result.put(new JSONObject().put("widgetId", id).put("scriptId", scriptId).put("parameter", store(context).getString("parameter." + id, "")).put("family", store(context).getString("family." + id, "medium")).put("refreshAfterDate", store(context).getLong("refreshAfter." + id, 0)).put("updatedAt", store(context).getLong("updated." + id, 0)).put("animationError",store(context).getString("animationError."+id,"")));
+        }
+        return result;
+    }
+    static JSONArray animationStatus(Context context) throws Exception {
+        JSONArray result=instanceConfigs(context);
+        for(int i=0;i<result.length();i++){
+            JSONObject row=result.getJSONObject(i);int id=row.getInt("widgetId");
+            String plan=store(context).getString("animationPlan."+id,"");
+            row.put("animationPlan",plan.isEmpty()?JSONObject.NULL:new JSONObject(plan));
         }
         return result;
     }
@@ -113,7 +122,7 @@ public final class ScriptWidgetProvider extends AppWidgetProvider {
     @Override public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int widgetId, Bundle options) { update(context, manager, widgetId); WidgetRefreshJob.request(context, new int[]{widgetId}); }
     @Override public void onDeleted(Context context, int[] ids) {
         SharedPreferences.Editor editor = store(context).edit();
-        for (int id : ids) { for (String key : new String[]{"script.", "parameter.", "family.", "updated.", "refreshAfter."}) editor.remove(key + id); try { Files.deleteIfExists(treeFile(context, "instance-" + id).toPath()); } catch (Exception ignored) { } }
+        for (int id : ids) { for (String key : new String[]{"script.", "parameter.", "family.", "updated.", "refreshAfter.", "animationLayout.", "animationError.", "animationPlan."}) editor.remove(key + id); try { Files.deleteIfExists(treeFile(context, "instance-" + id).toPath()); } catch (Exception ignored) { } }
         editor.apply(); WidgetRefreshJob.schedule(context);
     }
     @Override public void onRestored(Context context, int[] oldIds, int[] newIds) {
@@ -121,7 +130,7 @@ public final class ScriptWidgetProvider extends AppWidgetProvider {
     }
     static void refreshNow(Context context) { WidgetRefreshJob.request(context, null); }
 
-    private static void update(Context context, AppWidgetManager manager, int id) {
+    private static synchronized void update(Context context, AppWidgetManager manager, int id) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget);
         String scriptId = store(context).getString("script." + id, ""), parameter = store(context).getString("parameter." + id, ""), family = store(context).getString("family." + id, "medium");
         JSONObject tree = readTree(context, "instance-" + id);
@@ -133,10 +142,15 @@ public final class ScriptWidgetProvider extends AppWidgetProvider {
                 try {
                     Intent open = new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).setData(Uri.parse("scriptable-android://run?id=" + Uri.encode(scriptId) + "&widgetParameter=" + Uri.encode(parameter) + "&widgetFamily=" + Uri.encode(family)));
                     PendingIntent tap = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                    manager.updateAppWidget(id, HomeWidgetAnimation.build(context, animation, width, height, tap));
+                    // Force a fresh ViewFlipper attachment when replacing the child list.
+                    boolean alternate=!store(context).getBoolean("animationLayout."+id,false);
+                    JSONObject plan=new JSONObject();
+                    manager.updateAppWidget(id, HomeWidgetAnimation.build(context, animation, width, height, tap, alternate,plan));
+                    store(context).edit().putBoolean("animationLayout."+id,alternate).putString("animationPlan."+id,plan.toString()).remove("animationError."+id).apply();
                     return;
-                } catch (Exception failure) { android.util.Log.w("ScriptableWidget", "Animation failed; using ordinary widget", failure); }
+                } catch (Exception failure) { store(context).edit().remove("animationPlan."+id).putString("animationError."+id,String.valueOf(failure.getMessage())).apply(); android.util.Log.w("ScriptableWidget", "Animation failed; using ordinary widget", failure); }
             }
+            if(animation==null)store(context).edit().remove("animationPlan."+id).remove("animationError."+id).apply();
             WidgetRenderer.Result result = WidgetRenderer.render(tree, width, height, context.getResources().getDisplayMetrics().density);
             views.setImageViewBitmap(R.id.widget_content, result.bitmap); views.removeAllViews(R.id.widget_hotspots); views.removeAllViews(R.id.widget_live_dates);
             float density = context.getResources().getDisplayMetrics().density;
@@ -166,7 +180,7 @@ public final class ScriptWidgetProvider extends AppWidgetProvider {
                 views.addView(R.id.widget_hotspots, strip);
             }
             manager.updateAppWidget(id, views);
-        } catch (Exception ignored) { }
+        } catch (Exception failure) { android.util.Log.e("ScriptableWidget", "Widget update failed for "+id,failure); }
     }
     private static boolean allowedURL(String url) { String scheme = Uri.parse(url).getScheme(); return scheme != null && !scheme.matches("(?i)javascript|data|file|content|intent"); }
 }

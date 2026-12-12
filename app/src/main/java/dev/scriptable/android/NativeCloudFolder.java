@@ -40,7 +40,7 @@ final class NativeCloudFolder {
     private static void copyFromProvider(Context c,Uri tree,String parent,File target,int[] budget,int depth)throws Exception{
         if(depth>16)throw new Exception("Слишком глубокая вложенность облачной папки");Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,parent);
         try(Cursor cursor=c.getContentResolver().query(children,new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE},null,null,null)){
-            if(cursor==null)throw new Exception("Поставщик файлов Android не может прочитать папку");while(cursor.moveToNext()){if(++budget[1]>2048)throw new Exception("Выберите папку не более чем с 2048 элементами");String id=cursor.getString(0),name=cursor.getString(1),mime=cursor.getString(2);validateName(name);File dest=new File(target,name);if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)){if(!dest.isDirectory()&&!dest.mkdirs())throw new Exception("Не удалось создать папку кэша");copyFromProvider(c,tree,id,dest,budget,depth+1);}else{try(InputStream input=c.getContentResolver().openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree,id))){if(input==null)throw new Exception("Облачный файл недоступен для чтения");byte[] bytes=ScriptRepository.readStream(input,budget[0]);budget[0]-=bytes.length;ScriptRepository.atomicWrite(dest,bytes);}}}
+            if(cursor==null)throw new Exception("Поставщик файлов Android не может прочитать папку");while(cursor.moveToNext()){String id=cursor.getString(0),name=cursor.getString(1),mime=cursor.getString(2);validateName(name);File dest=new File(target,name);if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)){if(!dest.isDirectory()&&!dest.mkdirs())throw new Exception("Не удалось создать папку кэша");copyFromProvider(c,tree,id,dest,budget,depth+1);}else{try(InputStream input=c.getContentResolver().openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree,id))){if(input==null)throw new Exception("Облачный файл недоступен для чтения");java.nio.file.Files.copy(input,dest.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);}}}
         }
     }
     private static void validateName(String name)throws Exception{if(name==null||name.isEmpty()||name.contains("/")||name.contains("\\")||name.equals(".")||name.equals(".."))throw new Exception("Поставщик вернул небезопасное имя файла");}
@@ -66,20 +66,38 @@ final class NativeCloudFolder {
     }
     static synchronized void mutation(Context c,JSONObject input)throws Exception{
         JSONObject p=new JSONObject(input.toString());Address src=address(c,p.getString("path")),dst=p.has("destination")?address(c,p.getString("destination")):null;if(src==null&&dst==null)return;
-        if(!"remove".equals(p.getString("op"))){String path=p.has("destination")?p.getString("destination"):p.getString("path");JSONArray snapshot=new JSONArray();capture(local(c,path),"",snapshot);p.put("_cloudSnapshot",snapshot);}
+        File staged=null;
+        if(!"remove".equals(p.getString("op"))){
+            String path=p.has("destination")?p.getString("destination"):p.getString("path");
+            String token=UUID.randomUUID().toString();staged=queueFile(c,token);
+            try{copySnapshot(local(c,path),staged);}catch(Exception error){deleteCache(staged);throw error;}
+            p.put("_cloudFile",token);p.remove("base64");p.remove("text");
+        }
         android.content.SharedPreferences prefs=c.getSharedPreferences("cloud-folders",0);JSONArray queue=new JSONArray(prefs.getString("pending","[]"));queue.put(p);
-        if(queue.toString().length()>16*1024*1024){prefs.edit().putBoolean("blocked",true).putString("lastError","Превышен лимит очереди. Локальная копия сохранена, экспортируйте резервную копию.").commit();throw new Exception("Очередь слишком велика. Локальная копия сохранена, экспортируйте резервную копию.");}
-        if(!prefs.edit().putString("pending",queue.toString()).commit())throw new Exception("Локальная копия сохранена, журнал синхронизации не сохранён");replay(c);
+
+        if(!prefs.edit().putString("pending",queue.toString()).commit()){if(staged!=null)deleteCache(staged);throw new Exception("Локальная копия сохранена, журнал синхронизации не сохранён");}replay(c);
     }
-    private static void capture(File f,String relative,JSONArray out)throws Exception{
-        if(f.isDirectory()){out.put(new JSONObject().put("path",relative).put("directory",true));File[] children=f.listFiles();if(children!=null)for(File child:children)capture(child,relative.isEmpty()?child.getName():relative+"/"+child.getName(),out);}
-        else try(InputStream in=new FileInputStream(f)){out.put(new JSONObject().put("path",relative).put("base64",android.util.Base64.encodeToString(ScriptRepository.readStream(in,ScriptRepository.MAX_BYTES),android.util.Base64.NO_WRAP)));}
+    private static File queueFile(Context c,String token)throws Exception{
+        if(!token.matches("[0-9a-f-]{36}"))throw new Exception("Invalid cloud snapshot ID");
+        File root=new File(c.getFilesDir(),"cloud-queue");if(!root.isDirectory()&&!root.mkdirs())throw new IOException("Cannot create cloud queue");
+        return new File(root,token);
+    }
+    private static void copySnapshot(File source,File target)throws Exception{
+        if(source.isDirectory()){
+            if(!target.mkdirs()&&!target.isDirectory())throw new IOException("Cannot stage cloud directory");
+            File[] children=source.listFiles();if(children==null)throw new IOException("Cannot read cloud source");
+            for(File child:children)copySnapshot(child,new File(target,child.getName()));
+        }else{
+            java.nio.file.Files.copy(source.toPath(),target.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
     }
     private static void replay(Context c)throws Exception{
         android.content.SharedPreferences prefs=c.getSharedPreferences("cloud-folders",0);if(prefs.getBoolean("blocked",false))throw new Exception("Локальная копия содержит несинхронизированные изменения. Экспортируйте её перед переподключением.");JSONArray queue=new JSONArray(prefs.getString("pending","[]"));
-        try{while(queue.length()>0){applyMutation(c,queue.getJSONObject(0));queue.remove(0);if(!prefs.edit().putString("pending",queue.toString()).commit())throw new Exception("Не удалось обновить журнал синхронизации");}prefs.edit().putString("lastError","").apply();}catch(Exception error){prefs.edit().putString("lastError",error.getMessage()).apply();throw new Exception("Облако не синхронизировано; локальные копии и очередь сохранены: "+error.getMessage(),error);}
+        try{while(queue.length()>0){JSONObject operation=queue.getJSONObject(0);applyMutation(c,operation);queue.remove(0);if(!prefs.edit().putString("pending",queue.toString()).commit())throw new Exception("Не удалось обновить журнал синхронизации");if(operation.has("_cloudFile"))deleteCache(queueFile(c,operation.getString("_cloudFile")));}prefs.edit().putString("lastError","").apply();}catch(Exception error){prefs.edit().putString("lastError",error.getMessage()).apply();throw new Exception("Облако не синхронизировано; локальные копии и очередь сохранены: "+error.getMessage(),error);}
     }
     private static void pushPayload(Context c,Address address,JSONObject p,File fallback)throws Exception{
+        if(p.has("_cloudFile")){File staged=queueFile(c,p.getString("_cloudFile"));if(!staged.exists())throw new IOException("Missing cloud snapshot; local files remain unchanged");push(c,address,staged);return;}
+        // Older releases kept the snapshot inline; retain migration support.
         JSONArray snapshot=p.optJSONArray("_cloudSnapshot");if(snapshot==null){push(c,address,fallback);return;}
         for(int i=0;i<snapshot.length();i++){JSONObject entry=snapshot.getJSONObject(i);Address a=new Address();a.tree=address.tree;a.alias=address.alias;a.relative=address.relative+(entry.getString("path").isEmpty()?"":(address.relative.isEmpty()?"":"/")+entry.getString("path"));Uri uri=find(c,a,true,entry.optBoolean("directory"));
             if(!entry.optBoolean("directory"))try(OutputStream out=c.getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new Exception("Нет разрешения записи в облачную папку");out.write(android.util.Base64.decode(entry.getString("base64"),android.util.Base64.DEFAULT));}

@@ -6,7 +6,7 @@
   'use strict';
   const runtime = self.__runtime;
   const { Data, Image, Color, Font, Point, Size, Rect } = self;
-  const number = (value, label = 'Value') => { const n = Number(value); if (!Number.isFinite(n) || Math.abs(n) > 1000000) throw new TypeError(`${label} must be a finite number within ±1000000.`); return n; };
+  const number = (value, label = 'Value') => { const n = Number(value); if (!Number.isFinite(n) || Math.abs(n) > 3.4028234663852886e38) throw new TypeError(`${label} must be a finite number within the Android float range.`); return n; };
   const point = value => ({ x: number(value?.x, 'x'), y: number(value?.y, 'y') });
   const rect = value => ({ ...point(value), width: number(value?.width, 'width'), height: number(value?.height, 'height') });
   const color = value => { if (!(value instanceof Color)) throw new TypeError('Expected Color.'); return '#' + value.hex + Math.round(value.alpha * 255).toString(16).padStart(2, '0'); };
@@ -24,7 +24,7 @@
   }
   class Path {
     constructor() { this._segments = []; }
-    _add(op, values = {}) { if (this._segments.length >= 10000) throw new Error('Path has more than 10000 segments.'); this._segments.push({ op, ...values }); }
+    _add(op, values = {}) { this._segments.push({ op, ...values }); }
     move(p) { this._add('move', point(p)); }
     addLine(p) { this._add('line', point(p)); }
     addRect(r) { this._add('rect', rect(r)); }
@@ -38,7 +38,7 @@
   }
   class DrawContext {
     constructor() { this.size = new Size(0, 0); this.opaque = true; this.respectScreenScale = false; this._commands = []; this._path = []; this._fill = '#000000ff'; this._stroke = '#000000ff'; this._textColor = '#000000ff'; this._lineWidth = 1; this._font = font(Font.systemFont(12)); this._alignment = 'left'; }
-    _add(op, values) { if (this._commands.length >= 10000) throw new Error('Drawing has more than 10000 operations.'); this._commands.push({ op, ...values }); }
+    _add(op, values) { this._commands.push({ op, ...values }); }
     setFillColor(c) { this._fill = color(c); }
     setStrokeColor(c) { this._stroke = color(c); }
     setLineWidth(width) { this._lineWidth = number(width, 'Line width'); if (this._lineWidth < 0 || this._lineWidth > 1024) throw new Error('Line width must be between 0 and 1024.'); }
@@ -252,7 +252,7 @@
       const fail = message => { const line = xml.slice(0, i).split('\n').length; const error = new Error(`${message} at line ${line}.`); error.line = line; throw error; };
       const entities = text => text.replace(/&([^;\s<&]*);|&/g, (all, key) => { if (!key) fail('Unterminated entity'); if (Object.prototype.hasOwnProperty.call({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }, key)) return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[key]; if (/^#(?:[0-9]+|x[0-9a-f]+)$/i.test(key)) { const n = key[1]?.toLowerCase() === 'x' ? parseInt(key.slice(2), 16) : Number(key.slice(1)); if (!(n === 9 || n === 10 || n === 13 || n >= 32 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) && n !== 0xfffe && n !== 0xffff)) fail('Invalid character entity'); return String.fromCodePoint(n); } fail(`Unknown entity &${key};`); });
       try {
-        if (xml.length > 8 * 1024 * 1024) fail('XML exceeds 8 MiB'); if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/.test(xml)) fail('Invalid XML character'); callback('didStartDocument');
+        if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/.test(xml)) fail('Invalid XML character'); callback('didStartDocument');
         while (i < xml.length) {
           if (xml[i] !== '<') { const end = xml.indexOf('<', i), text = xml.slice(i, end < 0 ? xml.length : end); if (!stack.length && text.trim()) fail('Characters outside the root element'); if (text.includes(']]>')) fail('CDATA end in character data'); if (stack.length) callback('foundCharacters', entities(text)); i = end < 0 ? xml.length : end; continue; }
           if (xml.startsWith('<!--', i)) { const end = xml.indexOf('-->', i + 4); if (end < 0 || xml.slice(i + 4, end).includes('--')) fail('Malformed comment'); i = end + 3; continue; }

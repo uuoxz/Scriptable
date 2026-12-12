@@ -82,7 +82,7 @@
   FileManager.prototype.allFileBookmarks=function(){return [...new Set([...Object.keys(context.metadata.bookmarks),...Object.keys(context.cloud?.folders||{})])].map(name=>({name,source:'host'}));};
   FileManager.prototype.getUTI=function(path){const file=entry(path);if(file.type==='directory')return 'public.folder';const ext=this.fileExtension(path).replace(/^\./,'').toLowerCase();return ({txt:'public.plain-text',js:'com.netscape.javascript-source',json:'public.json',html:'public.html',htm:'public.html',css:'public.css',csv:'public.comma-separated-values-text',xml:'public.xml',png:'public.png',jpg:'public.jpeg',jpeg:'public.jpeg',gif:'com.compuserve.gif',svg:'public.svg-image',pdf:'com.adobe.pdf',zip:'public.zip-archive',mp3:'public.mp3',mp4:'public.mpeg-4'})[ext]||'public.data';};
   FileManager.prototype.creationDate=function(path){path=pathOf(path);const file=entry(path),created=context.metadata.files[path]?.createdAt||file.createdAt;return created?new Date(created):null;};
-  FileManager.prototype.fileSize=function(path){return this.read(path).getBytes().length/1024;};
+  FileManager.prototype.fileSize=function(path){const f=entry(path);return (f.nativeFile&&typeof f.size==='number'?f.size:this.read(path).getBytes().length)/1024;};
   const cloudPath=path=>path==='/cloud'||path.startsWith('/cloud/')?!!context.cloud?.configured:path.startsWith('/bookmarks/')?Object.prototype.hasOwnProperty.call(context.cloud?.folders||{},path.split('/')[2]):false;
   FileManager.prototype.isFileStoredIniCloud=function(path){path=pathOf(path);return this.fileExists(path)&&cloudPath(path);};
   FileManager.prototype.isFileDownloaded=function(path){path=pathOf(path);return this.fileExists(path)&&entry(path).downloaded!==false;};

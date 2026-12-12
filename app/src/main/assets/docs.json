@@ -498,7 +498,7 @@
       "-allFileBookmarks"
     ],
     "code": "const fm=FileManager.local();\nconst path=fm.joinPath(fm.documentsDirectory(),Script.name()+'.js');\nconsole.log(fm.readString(path).length);",
-    "limit": "Скрипт до 1 МБ; библиотека и снимок файлов — по 16 МБ. Файлы .js в documents отражают библиотеку. iCloud отображается на подключённую папку SAF Android, без связи с Apple.",
+    "limit": "Фиксированные квоты скриптов и файлов отсутствуют. Действуют ограничения Android, диска и памяти.",
     "source": "https://docs.scriptable.app/filemanager/"
   },
   {
@@ -1452,22 +1452,23 @@
     "name": "HomeWidget",
     "type": "homewidget",
     "description": "Анимация в обычном Android AppWidget",
-    "detail": "Расширение Android. Запросите качество от low до 8k и fps: \"max\" (текущая частота экрана). HomeWidget.plan({width,height,quality,fps,displayHz,frames,mode}) возвращает оценку размера и памяти. Device.displayInfo() возвращает текущую частоту и доступные режимы экрана из снимка Android.",
+    "detail": "Расширение Android. Запросите качество от low до 8k и fps: \"max\" (текущая частота экрана). HomeWidget.plan({width,height,quality,fps,displayHz,frames,mode}) возвращает оценку размера и памяти. Device.displayInfo() возвращает текущую частоту и доступные режимы экрана из снимка Android. HomeWidget.status() возвращает фактически подготовленные размеры/кадры и ошибки для виджетов; FPS расчётный, не измеренный в лаунчере.",
     "members": [
       "+presets",
       "+capabilities",
       "+qualityProfiles",
-      "+plan"
+      "+plan",
+      "+status"
     ],
     "code": "console.log(Device.displayInfo());\nconsole.log(HomeWidget.plan({width:3840,height:2160,quality:\"4k\",fps:\"max\",displayHz:144,frames:48,mode:\"matrix\"}));",
-    "limit": "2–120 кадров. Частота запроса не ограничена 60 FPS, но фактический таймер ограничен активным режимом экрана, целыми миллисекундами и лаунчером. 4K/8K — верхние границы профиля, не гарантия разрешения. Бюджет до 6 МиБ. Нет живого HTML в AppWidget.",
+    "limit": "От двух кадров. Без фиксированной квоты исходных данных; фактическое разрешение, количество кадров и FPS адаптируются под Android. loop:false не поддерживается ViewFlipper.",
     "source": "https://developer.android.com/reference/android/widget/RemoteViews"
   },
   {
     "name": "ListWidget · Animation",
     "type": "homewidget-animation",
     "description": "Методы анимации ListWidget",
-    "detail": "Используйте setAnimation(name,options), setAnimationFrames(images,options) или clearAnimation(). Передайте виджет через Script.setWidget(). Содержимое виджета служит статичным резервным вариантом.",
+    "detail": "Используйте setAnimation(name,options), setAnimationFrames(images,options) или clearAnimation(). Передайте виджет через Script.setWidget(). Содержимое виджета служит статичным резервным вариантом. Matrix Rain: speed > 0, fps от 1 или max, quality: original, #RRGGBB / #AARRGGBB, rainbow, palette и backgroundGradient. RGB565 не поддерживает альфа-канал. loop:false явно отклоняется.",
     "members": [
       "-setAnimation",
       "-setAnimationFrames",
@@ -1477,7 +1478,7 @@
       "-setAnimationFPS"
     ],
     "code": "const w = new ListWidget();\nw.setAnimation(\"matrix\", {fps:\"max\",quality:\"4k\",frames:48});\nScript.setWidget(w);\nScript.complete();",
-    "limit": "2–120 кадров, PNG/JPEG/WebP до 1 МиБ закодированных данных; fit: cover/contain/stretch, format: auto/rgb565/argb8888. Качество адаптивно. FPS зависит от лаунчера.",
+    "limit": "От двух кадров. Без фиксированной квоты исходных данных; фактическое разрешение, количество кадров и FPS адаптируются под Android. loop:false не поддерживается ViewFlipper.",
     "source": "https://developer.android.com/reference/android/widget/ViewFlipper"
   }
 ]

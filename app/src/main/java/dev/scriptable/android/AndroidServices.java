@@ -101,7 +101,7 @@ public final class AndroidServices {
     private static volatile float facingX, facingY, facingZ;
     private static volatile long facingAt;
     private static java.lang.ref.WeakReference<AndroidServices> facingSource = new java.lang.ref.WeakReference<>(null);
-    private static final int MAX_BYTES = 3 * 1024 * 1024;
+    private static final int MAX_BYTES = 0;
     private static final Set<String> ACTIONS = new HashSet<>(Arrays.asList(
             "location.current", "location.reverseGeocode", "location.backgroundAccess", "location.configureGeocoding", "calendar.list", "calendar.save", "calendar.remove", "calendar.picker",
             "event.list", "event.save", "event.remove", "event.edit", "reminder.list", "reminder.save", "reminder.remove",
@@ -253,7 +253,7 @@ public final class AndroidServices {
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); launch(r, intent); break;
             }
             case "documents.export": {
-                r.bytes = Base64.decode(r.payload.getString("base64"), Base64.DEFAULT); checkBytes(r.bytes);
+                r.bytes = Base64.decode(r.payload.getString("base64"), Base64.DEFAULT);
                 Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(r.payload.optString("mimeType", "application/octet-stream"))
                         .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, safeName(r.payload.optString("name", "Document")));
                 launch(r, intent); break;
@@ -269,7 +269,7 @@ public final class AndroidServices {
             case "document.preview": previewDocument(r); break;
             case "clipboard.writeImage": {
                 background(r, () -> {
-                    byte[] bytes = Base64.decode(r.payload.getString("base64"), Base64.DEFAULT); checkBytes(bytes);
+                    byte[] bytes = Base64.decode(r.payload.getString("base64"), Base64.DEFAULT);
                     BitmapFactory.Options info = new BitmapFactory.Options(); info.inJustDecodeBounds = true; BitmapFactory.decodeByteArray(bytes, 0, bytes.length, info);
                     if (info.outWidth <= 0) throw new Exception("Clipboard content is not a valid image");
                     String extension = info.outMimeType != null && info.outMimeType.equals("image/jpeg") ? "jpg" : info.outMimeType != null && info.outMimeType.equals("image/gif") ? "gif" : info.outMimeType != null && info.outMimeType.equals("image/webp") ? "webp" : "png";
@@ -558,12 +558,11 @@ public final class AndroidServices {
     private static String mimeType(String value) {
         switch (value) { case "public.image": return "image/*"; case "public.png": return "image/png"; case "public.jpeg": return "image/jpeg"; case "public.text": case "public.plain-text": return "text/plain"; case "public.json": return "application/json"; case "com.adobe.pdf": return "application/pdf"; default: return value.contains("/") ? value : "*/*"; }
     }
-    private static void checkBytes(byte[] bytes) throws Exception { if (bytes.length > MAX_BYTES) throw new Exception("This item exceeds the 3 MB system bridge limit"); }
     private static byte[] read(InputStream input, int maximum) throws Exception {
         if (input == null) throw new Exception("Cannot open the chosen content");
         try (InputStream stream = input; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192]; int count;
-            while ((count = stream.read(buffer)) != -1) { if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Script stopped"); if (output.size() + count > maximum) throw new Exception("This item exceeds the system bridge size limit"); output.write(buffer, 0, count); } return output.toByteArray();
+            while ((count = stream.read(buffer)) != -1) { if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Script stopped"); if (maximum > 0 && (long)output.size() + count > maximum) throw new Exception("This item exceeds the system bridge size limit"); output.write(buffer, 0, count); } return output.toByteArray();
         }
     }
     private JSONArray eventCalendars() throws Exception {
@@ -727,7 +726,7 @@ public final class AndroidServices {
         return new JSONObject().put("lists", new JSONArray().put(list)).put("items", new JSONArray());
     }
     private void saveReminderStore(JSONObject value) throws Exception {
-        String text = value.toString(); if (text.getBytes(StandardCharsets.UTF_8).length > 2 * 1024 * 1024) throw new Exception("Reminder storage exceeds 2 MB");
+        String text = value.toString();
         if (!context.getSharedPreferences("android-reminders", Context.MODE_PRIVATE).edit().putString("json", text).commit()) throw new Exception("Reminder storage could not be saved");
     }
     private JSONArray reminderCalendars() throws Exception { synchronized (REMINDER_LOCK) { return reminderStore().getJSONArray("lists"); } }
@@ -938,7 +937,7 @@ public final class AndroidServices {
                         else if (millis != null) result.getJSONArray("dates").put(labeled(identifier, label(cursor), millis)); break;
                     }
                     case ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE: {
-                        int index = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Photo.PHOTO); if (index >= 0 && !cursor.isNull(index)) { byte[] bytes = cursor.getBlob(index); if (bytes != null && bytes.length < MAX_BYTES) result.put("image", new JSONObject().put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP)).put("mimeType", "image/jpeg")); } break;
+                        int index = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Photo.PHOTO); if (index >= 0 && !cursor.isNull(index)) { byte[] bytes = cursor.getBlob(index); if (bytes != null) result.put("image", new JSONObject().put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP)).put("mimeType", "image/jpeg")); } break;
                     }
                     case "vnd.dev.scriptable.social": {
                         JSONObject profile = new JSONObject(string(cursor, ContactsContract.Data.DATA1)); profile.put("identifier", identifier); result.getJSONArray("socialProfiles").put(profile); break;
@@ -1051,7 +1050,7 @@ public final class AndroidServices {
         }
         if (!value.isNull("birthday") && value.has("birthday")) operations.add(dataInsert(ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE, raw, reference).withValue(ContactsContract.CommonDataKinds.Event.TYPE, ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY).withValue(ContactsContract.CommonDataKinds.Event.START_DATE, contactDate(value.get("birthday"))).build());
         JSONArray dates = value.optJSONArray("dates"); if (dates != null) for (int j = 0; j < dates.length(); j++) { JSONObject entry = dates.getJSONObject(j); operations.add(labeledInsert(ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE, raw, reference, entry).withValue(ContactsContract.CommonDataKinds.Event.START_DATE, contactDate(entry.get("value"))).build()); }
-        JSONObject image = value.optJSONObject("image"); if (image != null) { byte[] bytes = Base64.decode(image.getString("base64"), Base64.DEFAULT); checkBytes(bytes); operations.add(dataInsert(ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE, raw, reference).withValue(ContactsContract.CommonDataKinds.Photo.PHOTO, bytes).build()); }
+        JSONObject image = value.optJSONObject("image"); if (image != null) { byte[] bytes = Base64.decode(image.getString("base64"), Base64.DEFAULT); operations.add(dataInsert(ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE, raw, reference).withValue(ContactsContract.CommonDataKinds.Photo.PHOTO, bytes).build()); }
         JSONArray social = value.optJSONArray("socialProfiles"); if (social != null) for (int j = 0; j < social.length(); j++) operations.add(dataInsert("vnd.dev.scriptable.social", raw, reference).withValue(ContactsContract.Data.DATA1, social.getJSONObject(j).toString()).build());
     }
     private static String contactDate(Object value) throws Exception {
@@ -1088,12 +1087,12 @@ public final class AndroidServices {
             if (!transform.isIdentity()) { Bitmap corrected = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), transform, true); if (corrected != bitmap) { bitmap.recycle(); bitmap = corrected; } }
             boolean alpha = bitmap.hasAlpha(); String mime = alpha ? "image/png" : "image/jpeg";
             ByteArrayOutputStream output = new ByteArrayOutputStream(); bitmap.compress(alpha ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 92, output);
-            byte[] bytes = output.toByteArray(); checkBytes(bytes);
+            byte[] bytes = output.toByteArray();
             return new JSONObject().put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP)).put("mimeType", mime).put("width", bitmap.getWidth()).put("height", bitmap.getHeight());
         } finally { bitmap.recycle(); }
     }
     private JSONObject savePhoto(JSONObject p) throws Exception {
-        byte[] bytes = Base64.decode(p.getString("base64"), Base64.DEFAULT); checkBytes(bytes);
+        byte[] bytes = Base64.decode(p.getString("base64"), Base64.DEFAULT);
         BitmapFactory.Options options = new BitmapFactory.Options(); options.inJustDecodeBounds = true; BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
         if (options.outWidth <= 0 || options.outHeight <= 0) throw new Exception("The image data is invalid");
         String mime = options.outMimeType == null ? p.optString("mimeType", "image/png") : options.outMimeType;
@@ -1158,8 +1157,8 @@ public final class AndroidServices {
                     String baseName = safeName(displayName(uri)), name = baseName; int suffix = 1;
                     while (!importedNames.add(name)) name = suffix++ + "-" + baseName;
                     String path = directory + "/" + name;
-                    byte[] bytes = read(resolver.openInputStream(uri), budget[0]); budget[0] -= bytes.length; if (++count[0] > 200) throw new Exception("Import at most 200 documents at a time");
-                    // Repository validates both raw storage and prospective serialized bootstrap capacity before committing each write.
+                    byte[] bytes = read(resolver.openInputStream(uri), budget[0]);
+                    // The imported file remains in private storage.
                     repository.fileOperation(new JSONObject().put("op", "write").put("path", path).put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP))); paths.put(path);
                 }
             }
@@ -1180,7 +1179,7 @@ public final class AndroidServices {
                 String name = safeName(cursor.getString(1)); if (!names.add(name)) throw new Exception("Folder entries have colliding names after Android path sanitization");
                 String path = destination + "/" + name; Uri uri = DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0));
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2))) { repository.fileOperation(new JSONObject().put("op", "createDirectory").put("path", path)); importTree(repository, tree, uri, path, budget, count, depth + 1); }
-                else { byte[] bytes = read(resolver.openInputStream(uri), budget[0]); budget[0] -= bytes.length; repository.fileOperation(new JSONObject().put("op", "write").put("path", path).put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP))); }
+                else { byte[] bytes = read(resolver.openInputStream(uri), budget[0]);  repository.fileOperation(new JSONObject().put("op", "write").put("path", path).put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP))); }
             }
         }
     }
@@ -1225,7 +1224,7 @@ public final class AndroidServices {
     }
     private void previewDocument(PendingAction r) {
         background(r, () -> {
-            byte[] bytes = Base64.decode(r.payload.getString("base64"), Base64.DEFAULT); checkBytes(bytes);
+            byte[] bytes = Base64.decode(r.payload.getString("base64"), Base64.DEFAULT);
             Uri uri = sharedFile(bytes, r.payload.optString("name", "Document.bin")); String mime = r.payload.optString("mimeType", "application/octet-stream");
             Intent intent = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             intent.setClipData(ClipData.newRawUri("Document preview", uri));
@@ -1244,7 +1243,7 @@ public final class AndroidServices {
                 JSONObject item = items.getJSONObject(i); String type = item.getString("type");
                 if (type.equals("text")) { String value = item.optString("text"); if (value.length() > 100000) throw new Exception("Shared text exceeds 100000 characters"); text.add(value); }
                 else if (type.equals("image") || type.equals("data")) {
-                    byte[] bytes = Base64.decode(item.getString("base64"), Base64.DEFAULT); checkBytes(bytes);
+                    byte[] bytes = Base64.decode(item.getString("base64"), Base64.DEFAULT);
                     streams.add(sharedFile(bytes, item.optString("name", "Attachment.bin"))); mimeTypes.add(item.optString("mimeType", "application/octet-stream"));
                 } else throw new Exception("Unknown shared item type");
             }
@@ -1271,7 +1270,7 @@ public final class AndroidServices {
             JSONArray attachments = p.optJSONArray("attachments"); ArrayList<Uri> streams = new ArrayList<>(); String attachmentMime = "*/*";
             if (attachments != null) {
                 if (attachments.length() > 20) throw new Exception("Compose at most 20 attachments at a time");
-                for (int i = 0; i < attachments.length(); i++) { JSONObject attachment = attachments.getJSONObject(i); byte[] bytes = Base64.decode(attachment.getString("base64"), Base64.DEFAULT); checkBytes(bytes); streams.add(sharedFile(bytes, attachment.optString("name", "Attachment.bin"))); if (attachments.length() == 1) attachmentMime = mimeType(attachment.optString("mimeType", "application/octet-stream")); }
+                for (int i = 0; i < attachments.length(); i++) { JSONObject attachment = attachments.getJSONObject(i); byte[] bytes = Base64.decode(attachment.getString("base64"), Base64.DEFAULT); streams.add(sharedFile(bytes, attachment.optString("name", "Attachment.bin"))); if (attachments.length() == 1) attachmentMime = mimeType(attachment.optString("mimeType", "application/octet-stream")); }
             }
             String[] to = recipients(p.optJSONArray("to")), cc = recipients(p.optJSONArray("cc")), bcc = recipients(p.optJSONArray("bcc"));
             String body = p.optString("body"); if (body.length() > 100000) throw new Exception("Composer body is too long");

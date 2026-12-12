@@ -342,12 +342,11 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     private final class NativeHost {
-        @JavascriptInterface public void composeEvent(String json) { if(json==null||json.length()>24*1024*1024)return;runOnUiThread(()->{if(!destroyed&&studio!=null)studio.event(json);}); }
+        @JavascriptInterface public void composeEvent(String json) { if(json==null)return;runOnUiThread(()->{if(!destroyed&&studio!=null)studio.event(json);}); }
         @JavascriptInterface public String callSync(String action, String payloadJson) {
             try {
                 if (destroyed) throw new Exception("Activity was closed");
-                int limit = "repo.save".equals(action) ? 2 * 1024 * 1024 : 16384;
-                if (payloadJson != null && payloadJson.length() > limit) throw new Exception("Payload is too large");
+
                 JSONObject payload = payloadJson == null || payloadJson.isEmpty() ? new JSONObject() : new JSONObject(payloadJson);
                 Object result;
                 switch (action) {
@@ -367,7 +366,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             String id = null;
             try {
                 if (destroyed) return;
-                if (requestJson == null || requestJson.length() > 24 * 1024 * 1024) throw new Exception("Bridge request is too large");
+                if (requestJson == null) throw new Exception("Missing bridge request");
                 JSONObject request = new JSONObject(requestJson);
                 id = request.get("id").toString();
                 if (id.length() == 0 || id.length() > 100 || !id.matches("[A-Za-z0-9._:-]+")) throw new Exception("Invalid request ID");
@@ -477,6 +476,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             case "keychain.op": return repository.keychainOperation(payload);
             case "request": return HttpTransport.request(id,payload,connections,()->pending.contains(id));
             case "widget.save": return ScriptWidgetProvider.save(this, payload);
+            case "widget.status": return ScriptWidgetProvider.animationStatus(this);
             case "preview": return payload;
             default: throw new Exception("Unsupported Android action: " + action);
         }
@@ -550,7 +550,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 if (exportId != null) throw new Exception("An export picker is already open");
                 JSONObject script = repository.find(payload.getString("id"));
                 boolean html=payload.optBoolean("html");
-                if(html){String content=payload.getString("content");if(content.getBytes(StandardCharsets.UTF_8).length>ScriptRepository.MAX_SCRIPT_BYTES)throw new Exception("HTML exceeds 1 MB");script=new JSONObject(script.toString()).put("code",content);}
+                if(html){String content=payload.getString("content");script=new JSONObject(script.toString()).put("code",content);}
                 exportId = id; exportScript = script;
                 try {
                     Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(html?"text/html":"text/javascript")
@@ -562,7 +562,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             case "clipboard.read": clipboardCache = readClipboard(); resolve(id, clipboardCache); break;
             case "clipboard.write": {
                 String text = payload.optString("text", "");
-                if (text.length() > ScriptRepository.MAX_SCRIPT_BYTES) throw new Exception("Clipboard text exceeds the 1 MB limit");
+
                 ClipboardManager manager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                 manager.setPrimaryClip(ClipData.newPlainText("Script", text));
                 clipboardCache = text; resolve(id, true); break;
@@ -571,7 +571,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             case "safari.open": safeBrowserOrThrow(payload.getString("url")); resolve(id, true); break;
             case "share": {
                 String text = payload.optString("text", "");
-                if (text.length() > ScriptRepository.MAX_SCRIPT_BYTES) throw new Exception("Shared text exceeds the 1 MB limit");
+
                 Intent intent = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
                 startActivity(Intent.createChooser(intent, "Share script output")); resolve(id, true); break;
             }
@@ -589,7 +589,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             ClipData clip = manager.getPrimaryClip();
             if (clip == null || clip.getItemCount() == 0) return null;
             String text = clip.getItemAt(0).coerceToText(this).toString();
-            return text.length() > ScriptRepository.MAX_SCRIPT_BYTES ? null : text;
+            return text;
         } catch (Exception ignored) { return null; }
     }
 
@@ -802,6 +802,5 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         if (id == null) return;
         if (error == null) resolve(id, true); else reject(id, error);
     }
-
 
 }

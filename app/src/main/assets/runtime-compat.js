@@ -6,7 +6,6 @@
   Data.fromFile = filePath => FileManager.local().read(text(filePath, 'File path'));
   Data.fromBytes = bytes => {
     if (!(Array.isArray(bytes) || bytes instanceof Uint8Array)) throw new TypeError('Bytes must be an array of integers.');
-    if (bytes.length > 8 * 1024 * 1024) throw new Error('Data exceeds 8 MiB.');
     for (const byte of bytes) if (!Number.isInteger(byte) || byte < 0 || byte > 255) throw new RangeError('Bytes must be integers between 0 and 255.');
     return new Data(bytes);
   };

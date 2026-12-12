@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.2.28
+
+- Fix Matrix Rain loop timing, custom colors and alpha. Add RGB palettes, rainbow and background gradients.
+- Accept 1 FPS, positive fractional speed, original quality and larger requested density.
+- Reinflate the launcher animation when frames change; expose render diagnostics through `HomeWidget.status()`.
+- Remove fixed foreground execution timeouts and make the widget watchdog optional; Android can still stop jobs.
+- Store new cloud synchronization snapshots on disk and stream their upload.
+- Remove obsolete limits from documentation and test the revised API.
+
+
+## 0.2.27
+
+- Remove fixed byte quotas for scripts, script library, private files, frame data, widget snapshots, WebView/HTML, native transfers, HTTP bodies and responses.
+- Read private file contents on demand, stream file-picker imports and exports, and stream provider-folder imports.
+- Preserve original custom frame encodings; accept requested frame counts above 120 and adapt the actual render plan to the launcher budget.
+- Remove the media converter's 1 MiB output target. Keep runtime memory, Android IPC, permission and recursion safeguards.
+
+## 0.2.26
+
+- Remove the 1 MiB aggregate animation-frame rejection in JavaScript and Android.
+- Automatically compact large custom frame sequences before widget transport.
+- Derive bitmap planning budget from display dimensions; retain Android and transport safety limits.
+- Media converter automatically adjusts embedded script encoding to fit the existing editor budget.
+
+
 ## 0.2.25 — fork snapshot
 
 - Native Kotlin/Compose interface with Material 3 Expressive, dynamic colors and onboarding.

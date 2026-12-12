@@ -24,6 +24,16 @@ public class FileCatalogTest {
         assertEquals("new.txt",r.catalogList(dir).getJSONObject(0).getString("name"));
         r.catalogMutation(new JSONObject().put("op","remove").put("path",dir));
     }
+    @Test public void streamsLargeFilesAndListsMetadataWithoutLoadingContents() throws Exception {
+        ScriptRepository r=repo();
+        byte[] bytes=new byte[17*1024*1024]; bytes[0]=42; bytes[bytes.length-1]=99;
+        String path="/documents/large.bin";
+        try(java.io.ByteArrayInputStream in=new java.io.ByteArrayInputStream(bytes)){r.catalogImport(path,in);}
+        JSONObject entry=r.fileSnapshot().getJSONObject(path);
+        assertEquals(bytes.length,entry.getLong("size")); assertTrue(entry.getBoolean("nativeFile")); assertFalse(entry.has("base64"));
+        java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();r.catalogExport(path,out);
+        assertArrayEquals(bytes,out.toByteArray());
+    }
     @Test public void unlinkedCloudRemainsLocal() throws Exception {
         ScriptRepository r=repo();
         r.catalogWrite("/cloud/local.txt",new byte[]{5},false);

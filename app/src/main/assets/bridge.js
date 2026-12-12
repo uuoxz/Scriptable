@@ -99,7 +99,7 @@
     }
     if (action === 'repo.import') return new Promise((resolve,reject)=>{
       const input=document.createElement('input'); input.type='file'; input.accept='.js,.mjs,.txt,.html,.htm,application/javascript,text/plain,text/html';
-      input.onchange=async()=>{try {const file=input.files[0]; if(!file) return resolve(null); if(file.size>1024*1024) throw new Error('Размер скрипта не должен превышать 1 МБ'); resolve({id:crypto.randomUUID(),name:file.name.replace(/\.(m?js|txt|html?)$/i,''),format:/\.html?$/i.test(file.name)||file.type==='text/html'?'html':'js',code:await file.text(),color:'#5450d6',icon:'code',updatedAt:Date.now()});}catch(e){reject(e);}};
+      input.onchange=async()=>{try {const file=input.files[0]; if(!file) return resolve(null); resolve({id:crypto.randomUUID(),name:file.name.replace(/\.(m?js|txt|html?)$/i,''),format:/\.html?$/i.test(file.name)||file.type==='text/html'?'html':'js',code:await file.text(),color:'#5450d6',icon:'code',updatedAt:Date.now()});}catch(e){reject(e);}};
       input.addEventListener('cancel',()=>resolve(null),{once:true}); input.click();
     });
     if (action === 'alert') return new Promise(resolve=>{
@@ -121,7 +121,7 @@
     sync(action,payload={}) { if(!native)return browserSync(action,payload); const reply=JSON.parse(Android.callSync(action,JSON.stringify(payload))); if(!reply.ok)throw new Error(reply.error || 'Ошибка операции Android'); return reply.result; },
     call(action,payload={},options={}) {
       if(!native)return browserCall(action,payload,options);
-      return new Promise((resolve,reject)=>{ const id=String(++nextId); if(options.onEvent)nativeEventListeners.set(id,{listener:options.onEvent,runId:options.runId}); const timeout=setTimeout(()=>{pending.delete(id);nativeEventListeners.delete(id);reject(new Error('Истекло время ожидания операции: '+action));},['alert','repo.import','repo.export','table.present','webview.present','wallpaper.preview','wallpaper.video','wallpaper.gif','livewidget.show','livewidget.permission'].includes(action)?1800000:130000);pending.set(id,{resolve,reject,timeout});try{Android.call(JSON.stringify({id,action,payload,runId:options.runId}));}catch(e){pending.delete(id);nativeEventListeners.delete(id);clearTimeout(timeout);reject(e);} });
+      return new Promise((resolve,reject)=>{ const id=String(++nextId); if(options.onEvent)nativeEventListeners.set(id,{listener:options.onEvent,runId:options.runId}); const duration=Number(options.timeoutMs??0); const timeout=duration>0?setTimeout(()=>{pending.delete(id);nativeEventListeners.delete(id);reject(new Error('Истекло время ожидания операции: '+action));},Math.min(duration,2147483647)):null;pending.set(id,{resolve,reject,timeout,runId:options.runId});try{Android.call(JSON.stringify({id,action,payload,runId:options.runId}));}catch(e){pending.delete(id);nativeEventListeners.delete(id);clearTimeout(timeout);reject(e);} });
     }
   };
   let current = null;
@@ -138,12 +138,14 @@
           if(current!==run)return;
           current=null;clearTimeout(run.timeout);worker.terminate();
           Host.call(state==='done'?'runtime.finish':'runtime.cancel',{runId:run.id,output:state==='done'?value:undefined,error:state==='error'?value.message:state==='stopped'?'Выполнение остановлено':undefined}).catch(()=>{});
+          for(const [id,item] of pending)if(item.runId===run.id){pending.delete(id);clearTimeout(item.timeout);item.reject(new Error('Script execution ended'));}
           for(const [id,item] of nativeEventListeners)if(item.runId===run.id)nativeEventListeners.delete(id);
           callbacks.onState?.(state,state==='error'?value.message:state==='stopped'?'Остановлено':undefined);
           if(state==='error')reject(value);else resolve(value);
         };
         run.finish=finish;
-        run.timeout=setTimeout(()=>finish('error',new Error('Скрипт остановлен: превышен лимит времени выполнения.')),args.config?.runsInWidget?60000:1800000);
+        const duration=Number(args.executionTimeoutMs??0);
+        run.timeout=duration>0?setTimeout(()=>finish('error',new Error('Скрипт остановлен: превышен заданный лимит времени выполнения.')),Math.min(duration,2147483647)):null;
         worker.onmessage=async event=>{
           if(current!==run)return;
           const message=event.data;

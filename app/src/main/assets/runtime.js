@@ -126,6 +126,16 @@
     if (!Object.prototype.hasOwnProperty.call(files, path)) throw new Error(`File does not exist: ${path}`);
     return files[path];
   };
+  // Native snapshots contain metadata only; load bytes only when a script needs them.
+  function materializeFile(path) {
+    path=pathOf(path);const entry=fileEntry(path);
+    if(entry.nativeFile && entry.base64===undefined && entry.text===undefined) {
+      const data=self.__runtime.syncHost('file.read',{path});
+      if(!data||typeof data.base64!=='string')throw new Error('Unable to read file: '+path);
+      entry.base64=data.base64;
+    }
+    return entry;
+  }
   const ensureParent = path => {
     const parent = files[parentPath(path)];
     if (!parent || parent.type !== 'directory') throw new Error(`Parent directory does not exist: ${parentPath(path)}`);
@@ -141,8 +151,8 @@
     joinPath(left, right) { return pathOf(string(left, 'Left path') + '/' + string(right, 'Right path')); }
     fileExists(path) { return Object.prototype.hasOwnProperty.call(files, pathOf(path)); }
     isDirectory(path) { return fileEntry(path).type === 'directory'; }
-    readString(path) { const entry = fileEntry(path); if (entry.type !== 'file') throw new Error('Cannot read a directory.'); return entry.text !== undefined ? entry.text : Data.fromBase64String(entry.base64 || '').toRawString(); }
-    read(path) { const entry = fileEntry(path); if (entry.type !== 'file') throw new Error('Cannot read a directory.'); return entry.base64 !== undefined ? Data.fromBase64String(entry.base64) : Data.fromString(entry.text || ''); }
+    readString(path) { const entry = materializeFile(path); if (entry.type !== 'file') throw new Error('Cannot read a directory.'); return entry.text !== undefined ? entry.text : Data.fromBase64String(entry.base64 || '').toRawString(); }
+    read(path) { const entry = materializeFile(path); if (entry.type !== 'file') throw new Error('Cannot read a directory.'); return entry.base64 !== undefined ? Data.fromBase64String(entry.base64) : Data.fromString(entry.text || ''); }
     readImage(path) { return Image.fromData(this.read(path)); }
     writeString(path, text) {
       path = pathOf(path); text = string(text, 'File contents'); ensureParent(path);
@@ -168,6 +178,8 @@
       if (this.fileExists(destination)) throw new Error('Destination already exists.');
       if (destination === path || destination.startsWith(path + '/')) throw new Error('Destination cannot be inside the source.');
       for (const key of Object.keys(files)) if (key === path || key.startsWith(path + '/')) {
+        // Preserve read-after-move/copy semantics while persistence is queued.
+        if(files[key].nativeFile)materializeFile(key);
         files[destination + key.slice(path.length)] = { ...files[key] };
         if (op === 'move') delete files[key];
       }
@@ -451,9 +463,7 @@
         }
         const token=encodeURIComponent(context.nativeToken || ''),raw=JSON.stringify(clean(payload));
         const rpc=url=>{const request=new XMLHttpRequest();request.open('GET',url,false);request.send();if(request.status!==200)throw new Error('Native API failed with status '+request.status);const response=JSON.parse(request.responseText);if(!response.ok)throw new Error(response.error||'Native API failed');return response.result;};
-        const url=endpoint+'?action='+encodeURIComponent(action)+'&payload='+encodeURIComponent(raw)+'&token='+token;
-        if(url.length<1500000)return rpc(url);
-        if(raw.length>16*1024*1024)throw new Error('Native image operation exceeds the 16MB transport limit.');
+        if(raw.length<250000){const url=endpoint+'?action='+encodeURIComponent(action)+'&payload='+encodeURIComponent(raw)+'&token='+token;if(url.length<1500000)return rpc(url);}
         const id=self.UUID.string(),chunk=endpoint.replace(/native-sync$/,'native-chunk')+'?token='+token+'&id='+encodeURIComponent(id);
         rpc(chunk+'&phase=begin&action='+encodeURIComponent(action)+'&length='+raw.length);
         let index=0;

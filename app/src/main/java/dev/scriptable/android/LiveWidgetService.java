@@ -34,7 +34,7 @@ public final class LiveWidgetService extends Service {
     static void validate(JSONObject d) throws Exception {
         String mode=d.getString("mode");
         if(!WallpaperScenes.valid(mode)&&!"html".equals(mode))throw new Exception("Unknown widget preset");
-        if("html".equals(mode)){String html=d.getString("html");if(html.trim().isEmpty()||html.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>1024*1024)throw new Exception("HTML must be 1 MiB or less");}
+        if("html".equals(mode)){String html=d.getString("html");if(html.trim().isEmpty())throw new Exception("HTML must not be empty");}
         for(String k:new String[]{"color","background"})if(!d.optString(k,k.equals("color")?"#00ff41":"#000000").matches("#[0-9a-fA-F]{6}"))throw new Exception("Invalid color");
     }
     static JSONObject status(Context c)throws Exception{return new JSONObject().put("permission",Settings.canDrawOverlays(c)).put("running",active!=null&&active.root!=null).put("paused",active!=null&&active.paused);}

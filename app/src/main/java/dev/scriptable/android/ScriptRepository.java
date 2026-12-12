@@ -27,8 +27,9 @@ import javax.crypto.spec.GCMParameterSpec;
 /** The app's private durable store. No script can address arbitrary Android paths. */
 public final class ScriptRepository {
     static final Object STORAGE_LOCK = new Object();
-    static final int MAX_BYTES = 16 * 1024 * 1024;
-    static final int MAX_SCRIPT_BYTES = 1024 * 1024;
+    // Zero means no application byte quota; the VM and filesystem still have limits.
+    static final int MAX_BYTES = 0;
+    static final int MAX_SCRIPT_BYTES = 0;
     private static final String KEY_ALIAS = "scriptable.private.keychain.v1";
     private final Context context;
     private final File root;
@@ -79,7 +80,7 @@ public final class ScriptRepository {
         String name = payload.optString("name", "Untitled").trim();
         String code = payload.optString("code", "");
         if (name.length() == 0 || name.length() > 120) throw new Exception("Script name must contain 1–120 characters");
-        if (code.getBytes(StandardCharsets.UTF_8).length > MAX_SCRIPT_BYTES) throw new Exception("Script exceeds the 1 MB limit");
+
         String id = payload.optString("id", "");
         if (id.isEmpty()) id = UUID.randomUUID().toString();
         if (!id.matches("[A-Za-z0-9_-]{1,80}")) throw new Exception("Invalid script ID");
@@ -94,7 +95,7 @@ public final class ScriptRepository {
             else next.put(current);
         }
         if (!replaced) next.put(script);
-        if (next.toString().getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) throw new Exception("Script library exceeds the 16 MB limit; export or remove scripts first");
+
         atomicWrite(new File(context.getFilesDir(), "scripts.json"), next.toString().getBytes(StandardCharsets.UTF_8));
         scripts = next;
         return new JSONObject(script.toString());
@@ -130,14 +131,14 @@ public final class ScriptRepository {
             String key = iterator.next();
             if (!"compact".equals(key)) result.put(key, payload.get(key));
         }
-        if (result.toString().length() > 16384) throw new Exception("Settings exceed the storage limit");
+
         if (!context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("json", result.toString()).commit())
             throw new Exception("Settings could not be saved");
         return result;
     }
 
     private File resolve(String path) throws Exception {
-        if (path == null || path.length() > 1024 || !path.matches("^/(documents|cache|temporary|library|cloud|bookmarks)(/.*)?$") || path.indexOf('\0') >= 0)
+        if (path == null || !path.matches("^/(documents|cache|temporary|library|cloud|bookmarks)(/.*)?$") || path.indexOf('\0') >= 0)
             throw new Exception("Paths must be inside /documents, /cache, /temporary or /library");
         File candidate = new File(root, path.substring(1)).getCanonicalFile();
         File allowedRoot = new File(root, path.split("/", 3)[1]).getCanonicalFile();
@@ -153,7 +154,7 @@ public final class ScriptRepository {
         if (!directory.isDirectory()) throw new Exception("Directory does not exist");
         File[] children = directory.listFiles();
         if (children == null) throw new Exception("Directory cannot be read");
-        if (children.length > 2048) throw new Exception("Too many directory entries");
+
         for (File child : children) {
             String childPath = path + "/" + child.getName();
             File safe = resolve(childPath);
@@ -167,8 +168,40 @@ public final class ScriptRepository {
     byte[] catalogRead(String path, int limit) throws Exception { synchronized (STORAGE_LOCK) {
         File file = resolve(path);
         if (!file.isFile()) throw new Exception("File does not exist");
-        return readFile(file, Math.min(MAX_BYTES, limit));
+        return readFile(file, limit);
     }}
+    JSONObject runtimeRead(String path) throws Exception {
+        byte[] bytes = catalogRead(path, 0);
+        return new JSONObject().put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP));
+    }
+    void catalogImport(String path, InputStream input) throws Exception {
+        synchronized(STORAGE_LOCK) {
+            File file=resolve(path);
+            if(file.exists())throw new Exception("File already exists");
+            File parent=file.getParentFile();
+            if(!parent.isDirectory()&&!parent.mkdirs())throw new Exception("Cannot create parent directory");
+            File temporary=File.createTempFile(".import-",".tmp",parent);
+            try {
+                try(FileOutputStream output=new FileOutputStream(temporary)){
+                    byte[] buffer=new byte[65536]; int n;
+                    while((n=input.read(buffer))!=-1)output.write(buffer,0,n);
+                    output.getFD().sync();
+                }
+                Files.move(temporary.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE);
+            } finally {if(temporary.exists())temporary.delete();}
+        }
+        catalogCloudMutation(new JSONObject().put("op","write").put("path",path));
+    }
+    void catalogExport(String path, java.io.OutputStream output) throws Exception {
+        synchronized(STORAGE_LOCK) {
+            File file=resolve(path);
+            if(!file.isFile())throw new Exception("File does not exist");
+            try(InputStream input=new FileInputStream(file)){
+                byte[] buffer=new byte[65536];int n;
+                while((n=input.read(buffer))!=-1)output.write(buffer,0,n);
+            }
+        }
+    }
     void catalogWrite(String path, byte[] data, boolean replace) throws Exception {
         JSONObject payload = new JSONObject().put("op", "write").put("path", path)
             .put("base64", Base64.encodeToString(data, Base64.NO_WRAP));
@@ -176,7 +209,7 @@ public final class ScriptRepository {
             File file = resolve(path);
             if (!replace && file.exists()) throw new Exception("File already exists");
             if (replace && !file.isFile()) throw new Exception("File does not exist");
-            if (data.length > MAX_BYTES) throw new Exception("File exceeds 16 MB");
+
             fileOperationLocked(payload);
         }
         catalogCloudMutation(payload);
@@ -205,34 +238,20 @@ public final class ScriptRepository {
     private JSONObject fileSnapshotLocked() throws Exception {
         JSONObject snapshot = new JSONObject();
         JSONObject metadata = metadata();
-        int[] budget = {MAX_BYTES};
-        int[] count = {0};
-        for (String dir : new String[]{"documents", "cache", "temporary", "library", "cloud", "bookmarks"}) snapshotDirectory(new File(root, dir), "/" + dir, snapshot, budget, count, metadata);
-        if (snapshot.toString().getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) throw new Exception("File snapshot exceeds the 16 MB limit");
+        for (String dir : new String[]{"documents", "cache", "temporary", "library", "cloud", "bookmarks"}) snapshotDirectory(new File(root, dir), "/" + dir, snapshot, metadata);
+
         return snapshot;
     }
 
-    private void snapshotDirectory(File directory, String path, JSONObject result, int[] budget, int[] count, JSONObject metadata) throws Exception {
-        snapshotDirectorySkipping(directory, path, result, budget, count, metadata, null);
-    }
-
-    private void snapshotDirectorySkipping(File directory, String path, JSONObject result, int[] budget, int[] count, JSONObject metadata, String excluded) throws Exception {
-        if (path.equals(excluded)) return;
-        if (++count[0] > 2048) throw new Exception("Private storage contains too many items (maximum 2048)");
+    private void snapshotDirectory(File directory, String path, JSONObject result, JSONObject metadata) throws Exception {
         result.put(path, new JSONObject().put("type", "directory").put("modifiedAt", directory.lastModified()).put("createdAt", creationTime(directory, path, metadata)));
         File[] children = directory.listFiles();
-        if (children == null) return;
-        for (File child : children) {
-            String childPath = path + "/" + child.getName();
-            resolve(childPath);
-            if (child.isDirectory()) snapshotDirectorySkipping(child, childPath, result, budget, count, metadata, excluded);
-            else if (child.isFile()) {
-                if (childPath.equals(excluded)) continue;
-                if (++count[0] > 2048) throw new Exception("Private storage contains too many items (maximum 2048)");
-                byte[] bytes = readFile(child, budget[0]);
-                budget[0] -= bytes.length;
-                result.put(childPath, snapshotFile(bytes, child.lastModified()).put("createdAt", creationTime(child, childPath, metadata)));
-            }
+        if(children==null)return;
+        for(File child:children){
+            String childPath=path+"/"+child.getName();
+            if(!resolve(childPath).equals(child.getAbsoluteFile())||Files.isSymbolicLink(child.toPath()))continue;
+            if(child.isDirectory())snapshotDirectory(child,childPath,result,metadata);
+            else if(child.isFile())result.put(childPath,new JSONObject().put("type","file").put("size",child.length()).put("nativeFile",true).put("modifiedAt",child.lastModified()).put("createdAt",creationTime(child,childPath,metadata)));
         }
     }
 
@@ -248,9 +267,7 @@ public final class ScriptRepository {
                 if (source.isDirectory()) throw new Exception("Cannot overwrite a directory with a file");
                 byte[] data = operation.equals("writeString") ? payload.optString("text", "").getBytes(StandardCharsets.UTF_8)
                         : Base64.decode(payload.optString("base64", ""), Base64.DEFAULT);
-                if (data.length > MAX_BYTES) throw new Exception("File exceeds the 16 MB limit");
-                ensureCapacity(source, data.length);
-                ensureSnapshotMutation(operation, source, null, data);
+
                 long createdAt = source.exists() ? creationTime(source, virtualPath(source), metadata()) : System.currentTimeMillis();
                 atomicWrite(source, data);
                 JSONObject metadata = metadata(); JSONObject item = metadata.getJSONObject("files").optJSONObject(virtualPath(source));
@@ -260,7 +277,7 @@ public final class ScriptRepository {
             }
             case "createDirectory":
                 if (source.exists() && !source.isDirectory()) throw new Exception("A file already exists at this path");
-                ensureSnapshotMutation(operation, source, null, null);
+
                 if (!source.isDirectory() && !source.mkdirs()) throw new Exception("Directory could not be created");
                 return true;
             case "remove":
@@ -273,9 +290,9 @@ public final class ScriptRepository {
                 if (!source.exists()) throw new Exception("Source does not exist");
                 if (destination.exists()) throw new Exception("Destination already exists");
                 if (source.equals(destination) || destination.getPath().startsWith(source.getPath() + File.separator)) throw new Exception("Destination must be outside the source");
-                ensureSnapshotMutation(operation, source, destination, null);
+
                 if (operation.equals("copy")) {
-                    ensureCapacity(destination, treeSize(source));
+
                     copyTree(source, destination);
                 } else {
                     File parent = destination.getParentFile();
@@ -307,7 +324,7 @@ public final class ScriptRepository {
 
     private void persistMetadata(JSONObject value) throws Exception {
         String json = value.toString();
-        if (json.getBytes(StandardCharsets.UTF_8).length > 128 * 1024) throw new Exception("File metadata exceeds the 128 KB limit");
+
         if (!context.getSharedPreferences("file-metadata", Context.MODE_PRIVATE).edit().putString("json", json).commit()) throw new Exception("File metadata could not be saved");
     }
 
@@ -325,13 +342,13 @@ public final class ScriptRepository {
             JSONArray tags = item.optJSONArray("tags"); if (tags == null) tags = new JSONArray(); JSONObject attributes = item.optJSONObject("attributes"); if (attributes == null) attributes = new JSONObject();
             switch (op) {
                 case "addTag": case "removeTag": {
-                    String tag = payload.getString("tag"); if (tag.length() > 128) throw new Exception("Tag exceeds 128 characters"); JSONArray next = new JSONArray(); boolean exists = false;
+                    String tag = payload.getString("tag");  JSONArray next = new JSONArray(); boolean exists = false;
                     for (int i = 0; i < tags.length(); i++) { String current = tags.getString(i); if (current.equals(tag)) exists = true; if (!"removeTag".equals(op) || !current.equals(tag)) next.put(current); }
                     if ("addTag".equals(op) && !exists) next.put(tag); item.put("tags", next); break;
                 }
                 case "writeAttribute": case "removeAttribute": {
                     String name = payload.getString("name"); if (name.isEmpty() || name.length() > 200) throw new Exception("Invalid attribute name");
-                    if ("removeAttribute".equals(op)) attributes.remove(name); else { String content = payload.getString("value"); if (content.getBytes(StandardCharsets.UTF_8).length > 16384) throw new Exception("Attribute exceeds 16 KB"); attributes.put(name, content); }
+                    if ("removeAttribute".equals(op)) attributes.remove(name); else { String content = payload.getString("value");  attributes.put(name, content); }
                     item.put("attributes", attributes); break;
                 }
                 default: throw new Exception("Unsupported file metadata operation: " + op);
@@ -348,7 +365,7 @@ public final class ScriptRepository {
         return Math.max(0, file.lastModified());
     }
 
-    /** Validate the entire future cache before an atomic replacement of one linked provider folder. */
+    /** Validate the staged tree before an atomic replacement of a linked folder. */
     void replaceFolderFromStaging(File stage, String virtualPath) throws Exception {
         synchronized (STORAGE_LOCK) {
             if (virtualPath == null || !(virtualPath.equals("/cloud") || virtualPath.matches("/bookmarks/[^/\\\\]{1,80}"))) throw new Exception("Only a linked cloud or bookmark folder can be replaced");
@@ -358,10 +375,6 @@ public final class ScriptRepository {
             if (!target.getPath().startsWith(root.getCanonicalPath() + File.separator) || Files.isSymbolicLink(new File(root, virtualPath.substring(1)).toPath())) throw new Exception("Linked folder target must remain inside private file storage");
             if (!staged.isDirectory() || !staged.getPath().startsWith(cacheRoot.getPath() + File.separator) || Files.isSymbolicLink(stage.toPath())) throw new Exception("Staging must be a private cache directory");
             verifyStagedTree(staged, staged, new int[]{0}, 0);
-            JSONObject prospective = new JSONObject(), metadata = metadataLocked(); int[] budget = {MAX_BYTES}, count = {0};
-            for (String dir : new String[]{"documents", "cache", "temporary", "library", "cloud", "bookmarks"}) snapshotDirectorySkipping(new File(root, dir), "/" + dir, prospective, budget, count, metadata, virtualPath);
-            snapshotDirectory(staged, virtualPath, prospective, budget, count, metadata);
-            if (prospective.length() > 2048 || prospective.toString().getBytes(StandardCharsets.UTF_8).length > MAX_BYTES - 16384) throw new Exception("The linked folder would exceed the private file snapshot limit");
             File parent = target.getParentFile(); if (!parent.isDirectory() && !parent.mkdirs()) throw new Exception("Cannot create linked folder parent");
             File backup = new File(cacheRoot, "scriptable-folder-backup-" + UUID.randomUUID());
             boolean backedUp = false;
@@ -380,7 +393,7 @@ public final class ScriptRepository {
     }
 
     private void verifyStagedTree(File current, File allowed, int[] count, int depth) throws Exception {
-        if (depth > 20 || ++count[0] > 2048 || Files.isSymbolicLink(current.toPath())) throw new Exception("Staged folder contains too many entries, excessive depth or a symbolic link");
+        if (depth > 256 || Files.isSymbolicLink(current.toPath())) throw new Exception("Staged folder contains excessive depth or a symbolic link");
         File resolved = current.getCanonicalFile(); if (!resolved.equals(allowed) && !resolved.getPath().startsWith(allowed.getPath() + File.separator)) throw new Exception("Staged entry escapes its private cache directory");
         if (current.isDirectory()) { File[] children = current.listFiles(); if (children == null) throw new Exception("Staged folder cannot be read"); for (File child : children) verifyStagedTree(child, allowed, count, depth + 1); }
         else if (!current.isFile()) throw new Exception("Unsupported staged file type");
@@ -393,71 +406,12 @@ public final class ScriptRepository {
         Files.deleteIfExists(current.toPath());
     }
 
-    /** Check the serialized bootstrap size before changing disk, including escaping and base64 expansion. */
-    private void ensureSnapshotMutation(String operation, File source, File destination, byte[] bytes) throws Exception {
-        JSONObject candidate = fileSnapshot();
-        String sourcePath = virtualPath(source);
-        if ("write".equals(operation) || "writeString".equals(operation)) {
-            addParentEntries(candidate, sourcePath);
-            candidate.put(sourcePath, snapshotFile(bytes, System.currentTimeMillis()));
-        } else if ("createDirectory".equals(operation)) {
-            addParentEntries(candidate, sourcePath + "/item");
-        } else {
-            String destinationPath = virtualPath(destination);
-            addParentEntries(candidate, destinationPath);
-            java.util.ArrayList<String> originals = new java.util.ArrayList<>();
-            for (java.util.Iterator<String> iterator = candidate.keys(); iterator.hasNext();) {
-                String path = iterator.next();
-                if (path.equals(sourcePath) || path.startsWith(sourcePath + "/")) originals.add(path);
-            }
-            for (String path : originals) candidate.put(destinationPath + path.substring(sourcePath.length()), candidate.get(path));
-            if ("move".equals(operation)) for (String path : originals) candidate.remove(path);
-        }
-        if (candidate.length() > 2048) throw new Exception("Private storage supports at most 2048 items");
-        if (candidate.toString().getBytes(StandardCharsets.UTF_8).length > MAX_BYTES - 16384)
-            throw new Exception("File snapshot would exceed the 16 MB limit; remove unused files first");
-    }
-
-    private void addParentEntries(JSONObject candidate, String path) throws Exception {
-        String[] components = path.split("/");
-        String current = "";
-        for (int i = 1; i < components.length - 1; i++) {
-            current += "/" + components[i];
-            if (candidate.has(current)) {
-                if (!"directory".equals(candidate.getJSONObject(current).optString("type"))) throw new Exception("Parent path is a file");
-            } else candidate.put(current, new JSONObject().put("type", "directory").put("modifiedAt", System.currentTimeMillis()));
-        }
-    }
-
-    private JSONObject snapshotFile(byte[] bytes, long modifiedAt) throws Exception {
-        JSONObject result = new JSONObject().put("type", "file").put("modifiedAt", modifiedAt);
-        try {
-            String text = StandardCharsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT).decode(java.nio.ByteBuffer.wrap(bytes)).toString();
-            if (text.indexOf('\0') < 0) return result.put("text", text);
-        } catch (java.nio.charset.CharacterCodingException ignored) { }
-        return result.put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP));
-    }
-
-    private void ensureCapacity(File replacement, long length) throws Exception {
-        if (treeSize(root) - (replacement.exists() ? treeSize(replacement) : 0) + length > MAX_BYTES)
-            throw new Exception("Private file storage exceeds the 16 MB limit");
-    }
-
-    private long treeSize(File file) throws Exception {
-        if (file.isFile()) return file.length();
-        long size = 0;
-        File[] children = file.listFiles();
-        if (children != null) for (File child : children) { size += treeSize(child); if (size > MAX_BYTES) break; }
-        return size;
-    }
-
     private void copyTree(File source, File destination) throws Exception {
         if (source.isDirectory()) {
             if (!destination.mkdirs()) throw new Exception("Cannot create directory");
             File[] children = source.listFiles();
             if (children != null) for (File child : children) copyTree(child, new File(destination, child.getName()));
-        } else atomicWrite(destination, readFile(source, MAX_BYTES));
+        } else { Files.copy(source.toPath(), destination.toPath()); }
     }
 
     private void removeTree(File file) throws Exception {
@@ -488,8 +442,7 @@ public final class ScriptRepository {
             if (!preferences.edit().remove(key).commit()) throw new Exception("Key could not be removed");
         } else if ("set".equals(payload.getString("op"))) {
             String value = payload.getString("value");
-            if (value.getBytes(StandardCharsets.UTF_8).length > 16384 || (!preferences.contains(key) && preferences.getAll().size() >= 256))
-                throw new Exception("Keychain storage limit exceeded");
+
             if (!preferences.edit().putString(key, encrypt(value)).commit()) throw new Exception("Key could not be saved");
         } else throw new Exception("Unsupported keychain operation");
         return true;
@@ -530,7 +483,7 @@ public final class ScriptRepository {
         byte[] buffer = new byte[8192];
         int count;
         while ((count = stream.read(buffer)) != -1) {
-            if (output.size() + count > limit) throw new Exception("Data exceeds the " + (limit / 1024) + " KB limit");
+            if (limit > 0 && (long)output.size() + count > limit) throw new Exception("Data exceeds the " + (limit / 1024) + " KB limit");
             output.write(buffer, 0, count);
         }
         return output.toByteArray();

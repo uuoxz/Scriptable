@@ -85,13 +85,13 @@ private fun decodeText(bytes:ByteArray)=Charsets.UTF_8.newDecoder().onMalformedI
             val imported=withContext(Dispatchers.IO){
                 val display=context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0) else null}?:"imported-file"
                 val filename=safeName(display)
-                val data=context.contentResolver.openInputStream(uri)?.use{ScriptRepository.readStream(it,ScriptRepository.MAX_BYTES)}?:kotlin.error("Cannot open file")
-                repo.catalogWrite("$destination/$filename",data,false);filename
+                context.contentResolver.openInputStream(uri)?.use{repo.catalogImport("$destination/$filename",it)}?:kotlin.error("Cannot open file")
+                filename
             };info=tr("Импортирован: ","Imported: ")+imported;refresh()
         }}
     }
     val exporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri:Uri?->
-        if(uri!=null&&exportPath.isNotEmpty()){val source=exportPath;work{withContext(Dispatchers.IO){val data=repo.catalogRead(source,ScriptRepository.MAX_BYTES);context.contentResolver.openOutputStream(uri,"wt")?.use{it.write(data)}?:kotlin.error("Cannot export file")};info=tr("Файл экспортирован","File exported")}}
+        if(uri!=null&&exportPath.isNotEmpty()){val source=exportPath;work{withContext(Dispatchers.IO){context.contentResolver.openOutputStream(uri,"wt")?.use{repo.catalogExport(source,it)}?:kotlin.error("Cannot export file")};info=tr("Файл экспортирован","File exported")}}
     }
     fun openText(item:JSONObject){val source=item.optString("path");selected=null;work{val value=withContext(Dispatchers.IO){decodeText(repo.catalogRead(source,ScriptRepository.MAX_SCRIPT_BYTES))};target=source;editing=value;original=value;editor=true}}
     fun label(root:String)=when(root){"documents"->tr("Документы","Documents");"library"->tr("Библиотека","Library");"cache"->tr("Кэш","Cache");"temporary"->tr("Временные файлы","Temporary");"cloud"->tr("Облачные файлы","Cloud");else->tr("Закладки","Bookmarks")}

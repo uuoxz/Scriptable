@@ -26,8 +26,6 @@ import android.icu.util.ULocale;
 
 /** Bounded, synchronous bitmap rendering for the script Worker endpoint. */
 public final class NativeGraphics {
-    private static final int MAX_SIDE = 2048, MAX_PIXELS = 4 * 1024 * 1024;
-    private static final int MAX_BYTES = 8 * 1024 * 1024, MAX_COMMANDS = 10000;
     private NativeGraphics() {}
 
     public static Object handle(String action, JSONObject payload) throws Exception {
@@ -40,8 +38,7 @@ public final class NativeGraphics {
                 DateFormat format = dateFormat(payload);
                 if (format == null) return JSONObject.NULL;
                 String value = payload.getString("value");
-                if (value.length() > 32768) throw new IllegalArgumentException("Date text is too long.");
-                ParsePosition position = new ParsePosition(0);
+                    ParsePosition position = new ParsePosition(0);
                 Date date = format.parse(value, position);
                 return date != null && position.getIndex() == value.length() ? date.getTime() : JSONObject.NULL;
             }
@@ -54,10 +51,13 @@ public final class NativeGraphics {
                 recipe.put("width", 24).put("height", 24).put("scale", scalar(payload, "fontSize", 24) / 24.0).put("opaque", false);
                 return render(recipe);
             }
+            case "image.widgetFrame": return compactWidgetFrame(payload);
             case "image.info": {
                 byte[] bytes = bytes(payload.getString("base64"));
                 BitmapFactory.Options info = dimensions(bytes);
-                Bitmap verified = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                BitmapFactory.Options sample = new BitmapFactory.Options(); sample.inSampleSize=1;
+                while(Math.max(info.outWidth,info.outHeight)/sample.inSampleSize>512)sample.inSampleSize*=2;
+                Bitmap verified = BitmapFactory.decodeByteArray(bytes, 0, bytes.length,sample);
                 if (verified == null) throw new IllegalArgumentException("Invalid or unsupported image data.");
                 verified.recycle();
                 return new JSONObject().put("width", info.outWidth).put("height", info.outHeight).put("mimeType", info.outMimeType == null ? "image/png" : info.outMimeType);
@@ -76,13 +76,52 @@ public final class NativeGraphics {
         }
     }
 
+    /** Decode near the required size and encode a transport-sized frame. */
+    private static String compactWidgetFrame(JSONObject payload) throws Exception {
+        String uri=payload.getString("uri");
+        int comma=uri.indexOf(',');
+        if(comma<0 || !uri.substring(0,comma).matches("(?i)data:image/(png|jpeg|webp);base64"))
+            throw new IllegalArgumentException("Unsupported widget frame format");
+        int maxSide=payload.optInt("maxSide",0);if(maxSide<=0)maxSide=Integer.MAX_VALUE;
+        int maxChars=payload.optInt("maxChars",0);
+        byte[] input=Base64.decode(uri.substring(comma+1),Base64.DEFAULT);
+        BitmapFactory.Options options=new BitmapFactory.Options();
+        options.inJustDecodeBounds=true;
+        BitmapFactory.decodeByteArray(input,0,input.length,options);
+        if(options.outWidth<1||options.outHeight<1)throw new IllegalArgumentException("Invalid widget frame");
+        long longest=Math.max(options.outWidth,options.outHeight);
+        options.inJustDecodeBounds=false; options.inSampleSize=1;
+        Runtime vm=Runtime.getRuntime();long free=vm.maxMemory()-(vm.totalMemory()-vm.freeMemory());
+        while(options.inSampleSize<(1<<29)&&(longest/options.inSampleSize>2L*maxSide||4.0*Math.ceil(options.outWidth/(double)options.inSampleSize)*Math.ceil(options.outHeight/(double)options.inSampleSize)>free/4.0))options.inSampleSize*=2;
+        options.inPreferredConfig=Bitmap.Config.ARGB_8888;
+        Bitmap bitmap=BitmapFactory.decodeByteArray(input,0,input.length,options);
+        if(bitmap==null)throw new IllegalArgumentException("Cannot decode widget frame");
+        try {
+            int side=Math.max(bitmap.getWidth(),bitmap.getHeight());
+            if(side>maxSide){
+                Bitmap smaller=Bitmap.createScaledBitmap(bitmap,Math.max(1,(int)((long)bitmap.getWidth()*maxSide/side)),Math.max(1,(int)((long)bitmap.getHeight()*maxSide/side)),true);
+                if(smaller!=bitmap){bitmap.recycle();bitmap=smaller;}
+            }
+            boolean jpeg=uri.startsWith("data:image/jpeg;");
+            String prefix=jpeg?"data:image/jpeg;base64,":"data:image/png;base64,";
+            for(;;){
+                ByteArrayOutputStream out=new ByteArrayOutputStream();
+                if(!bitmap.compress(jpeg?Bitmap.CompressFormat.JPEG:Bitmap.CompressFormat.PNG,jpeg?90:100,out))throw new IllegalArgumentException("Cannot encode widget frame");
+                if(maxChars<=0||prefix.length()+4L*((out.size()+2L)/3L)<=maxChars)return prefix+Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);
+                int w=bitmap.getWidth(),h=bitmap.getHeight();
+                if(w==1&&h==1)throw new IllegalArgumentException("Frame transport budget is too small");
+                Bitmap smaller=Bitmap.createScaledBitmap(bitmap,Math.max(1,(int)(w*.75)),Math.max(1,(int)(h*.75)),true);
+                if(smaller!=bitmap){bitmap.recycle();bitmap=smaller;}
+            }
+        } finally {bitmap.recycle();}
+    }
+
     private static int dateStyle(String value) {
         switch (value) { case "short": return DateFormat.SHORT; case "medium": return DateFormat.MEDIUM; case "long": return DateFormat.LONG; case "full": return DateFormat.FULL; default: return -1; }
     }
     private static DateFormat dateFormat(JSONObject payload) {
         ULocale locale = ULocale.forLanguageTag(payload.optString("locale", "en-US").replace('_', '-'));
         String pattern = payload.optString("dateFormat", "");
-        if (pattern.length() > 1024) throw new IllegalArgumentException("Date format exceeds 1024 characters.");
         DateFormat format;
         if (!pattern.isEmpty()) format = new SimpleDateFormat(pattern, locale);
         else {
@@ -97,13 +136,18 @@ public final class NativeGraphics {
     }
 
     private static void checkDimensions(double width, double height) {
-        if (!Double.isFinite(width) || !Double.isFinite(height) || width < 1 || height < 1 || width > MAX_SIDE || height > MAX_SIDE || width * height > MAX_PIXELS) throw new IllegalArgumentException("Images must be 1-2048 pixels per dimension and at most 4 megapixels.");
+        if (!Double.isFinite(width) || !Double.isFinite(height) || width < 1 || height < 1 || width > Integer.MAX_VALUE || height > Integer.MAX_VALUE || width * height > Integer.MAX_VALUE / 4.0) throw new IllegalArgumentException("Invalid bitmap dimensions for Android.");
+    }
+    private static void checkAllocation(double width,double height) {
+        Runtime vm=Runtime.getRuntime();
+        long available=vm.maxMemory()-(vm.totalMemory()-vm.freeMemory());
+        if(width*height*8.0>available)throw new IllegalArgumentException("Not enough Android heap memory for this bitmap");
     }
     private static byte[] bytes(String base64) {
-        if (base64.length() > ((long)MAX_BYTES * 4 / 3 + 16)) throw new IllegalArgumentException("Image exceeds 8 MiB.");
+
         byte[] bytes;
         try { bytes = Base64.decode(base64, Base64.DEFAULT); } catch (IllegalArgumentException error) { throw new IllegalArgumentException("Invalid image base64."); }
-        if (bytes.length > MAX_BYTES) throw new IllegalArgumentException("Image exceeds 8 MiB.");
+
         return bytes;
     }
     private static BitmapFactory.Options dimensions(byte[] bytes) {
@@ -112,7 +156,8 @@ public final class NativeGraphics {
         checkDimensions(info.outWidth, info.outHeight); return info;
     }
     private static Bitmap decode(String base64) {
-        byte[] bytes = bytes(base64); dimensions(bytes);
+        byte[] bytes = bytes(base64);
+        BitmapFactory.Options info = dimensions(bytes); checkAllocation(info.outWidth, info.outHeight);
         BitmapFactory.Options options = new BitmapFactory.Options(); options.inPreferredConfig = Bitmap.Config.ARGB_8888;
         Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
         if (bitmap == null) throw new IllegalArgumentException("Invalid or unsupported image data.");
@@ -121,12 +166,12 @@ public final class NativeGraphics {
     private static JSONObject encode(Bitmap bitmap, boolean jpeg, double quality) throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         if (!bitmap.compress(jpeg ? Bitmap.CompressFormat.JPEG : Bitmap.CompressFormat.PNG, jpeg ? (int)Math.round(quality * 100) : 100, output)) throw new IllegalArgumentException("Image encoding failed.");
-        if (output.size() > MAX_BYTES) throw new IllegalArgumentException("Encoded image exceeds 8 MiB.");
+
         return new JSONObject().put("base64", Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)).put("mimeType", jpeg ? "image/jpeg" : "image/png").put("width", bitmap.getWidth()).put("height", bitmap.getHeight());
     }
     private static double scalar(JSONObject object, String key, double fallback) {
         double value = object.optDouble(key, fallback);
-        if (!Double.isFinite(value) || Math.abs(value) > 1000000) throw new IllegalArgumentException("Invalid drawing value: " + key);
+        if (!Double.isFinite(value) || Math.abs(value) > Float.MAX_VALUE) throw new IllegalArgumentException("Invalid drawing value: " + key);
         return value;
     }
     private static float n(JSONObject object, String key) { return (float)scalar(object, key, 0); }
@@ -137,7 +182,7 @@ public final class NativeGraphics {
         return (alpha << 24) | (int)rgb;
     }
     private static Path path(JSONArray segments) throws Exception {
-        if (segments.length() > MAX_COMMANDS) throw new IllegalArgumentException("Path exceeds 10000 segments.");
+
         Path path = new Path();
         for (int i = 0; i < segments.length(); i++) {
             JSONObject segment = segments.getJSONObject(i);
@@ -157,7 +202,6 @@ public final class NativeGraphics {
     }
     private static void text(Canvas canvas, JSONObject command) throws Exception {
         String text = command.optString("text");
-        if (text.length() > 32768) throw new IllegalArgumentException("Drawn text exceeds 32768 characters.");
         JSONObject font = command.getJSONObject("font"); float size = n(font, "size");
         if (size <= 0 || size > 1024) throw new IllegalArgumentException("Invalid font size.");
         String weight = font.optString("weight", "normal"), family = font.optString("family", "sans-serif");
@@ -178,13 +222,14 @@ public final class NativeGraphics {
         canvas.save(); if (bounded) canvas.clipRect(x, y, x + width, y + height); canvas.translate(x, y); layout.draw(canvas); canvas.restore();
     }
     private static JSONObject render(JSONObject payload) throws Exception {
-        if (payload.toString().length() > 12 * 1024 * 1024) throw new IllegalArgumentException("Drawing recipe exceeds 12 MiB.");
+
         double width = scalar(payload, "width", 0), height = scalar(payload, "height", 0), scale = scalar(payload, "scale", 1);
         if (width <= 0 || height <= 0 || scale <= 0 || scale > 256) throw new IllegalArgumentException("Drawing size and scale must be positive.");
         double scaledWidth = Math.ceil(width * scale), scaledHeight = Math.ceil(height * scale);
         checkDimensions(scaledWidth, scaledHeight);
+        checkAllocation(scaledWidth, scaledHeight);
         JSONArray commands = payload.getJSONArray("commands");
-        if (commands.length() > MAX_COMMANDS) throw new IllegalArgumentException("Drawing exceeds 10000 operations.");
+
         Bitmap bitmap = Bitmap.createBitmap((int)scaledWidth, (int)scaledHeight, Bitmap.Config.ARGB_8888);
         try {
             Canvas canvas = new Canvas(bitmap); if (payload.optBoolean("opaque", true)) canvas.drawColor(Color.BLACK);
